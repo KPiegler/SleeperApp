@@ -151,6 +151,28 @@ const DEFS = pool('DEF', [
   ['Buffalo', 'Bills', 'BUF', null],
 ]);
 
+/** Trikotnummern (Saison 2025/26), damit Zeilen und Chips wie im echten Spieltag aussehen. Defense hat keine. */
+const JERSEY_NUMBERS: Record<string, number> = {
+  'Patrick Mahomes': 15, 'Josh Allen': 17, 'Jalen Hurts': 1, 'Lamar Jackson': 8, 'Joe Burrow': 9,
+  'Jayden Daniels': 5, 'C.J. Stroud': 7, 'Jared Goff': 16, 'Brock Purdy': 13, 'Jordan Love': 10,
+  'Christian McCaffrey': 23, 'Saquon Barkley': 26, 'Bijan Robinson': 7, 'Jahmyr Gibbs': 26, 'Derrick Henry': 22,
+  'Breece Hall': 20, "De'Von Achane": 28, 'Kyren Williams': 23, 'Jonathan Taylor': 28, 'James Cook': 4,
+  'Josh Jacobs': 8, 'Kenneth Walker III': 9, 'Joe Mixon': 28, 'James Conner': 6, 'Isiah Pacheco': 10,
+  'David Montgomery': 5, 'Alvin Kamara': 41, 'Bucky Irving': 7, 'Aaron Jones': 33, "D'Andre Swift": 4,
+  'Chase Brown': 30, 'Chuba Hubbard': 30, 'Tony Pollard': 20, 'Travis Etienne Jr.': 1, 'J.K. Dobbins': 27,
+  'Justin Jefferson': 18, "Ja'Marr Chase": 1, 'CeeDee Lamb': 88, 'Tyreek Hill': 10, 'Puka Nacua': 12,
+  'Amon-Ra St. Brown': 14, 'A.J. Brown': 11, 'Garrett Wilson': 5, 'Nico Collins': 12, 'Davante Adams': 17,
+  'Drake London': 5, 'Malik Nabers': 1, 'Marvin Harrison Jr.': 18, 'Chris Olave': 12, 'DK Metcalf': 4,
+  'Mike Evans': 13, 'Terry McLaurin': 17, 'DeVonta Smith': 6, 'Jaylen Waddle': 17, 'Tee Higgins': 5,
+  'Zay Flowers': 4, 'Rashee Rice': 4, 'Jordan Addison': 3, 'Cooper Kupp': 10, 'Deebo Samuel': 1,
+  'Brian Thomas Jr.': 7, 'Ladd McConkey': 15, 'Jaxon Smith-Njigba': 11, 'Stefon Diggs': 8, 'George Pickens': 14,
+  'Xavier Worthy': 1, 'Courtland Sutton': 14, 'Jerry Jeudy': 3, 'Rome Odunze': 15, 'Keon Coleman': 0,
+  'Travis Kelce': 87, 'Sam LaPorta': 87, 'George Kittle': 85, 'Mark Andrews': 89, 'Trey McBride': 85,
+  'Brock Bowers': 89, 'Dalton Kincaid': 86, 'Dallas Goedert': 88, 'David Njoku': 85, 'T.J. Hockenson': 87,
+  'Harrison Butker': 7, 'Tyler Bass': 2, 'Jake Elliott': 4, 'Evan McPherson': 2, 'Chris Boswell': 9,
+  'Brandon Aubrey': 17, "Ka'imi Fairbairn": 7, 'Jake Bates': 39, 'Cameron Dicker': 11, 'Wil Lutz': 3,
+};
+
 interface MockTeam {
   rosterId: number;
   teamName: string;
@@ -306,6 +328,7 @@ function buildStarter(
     gameClock,
     headshotUrl: espnHeadshotUrl(player.espnId),
     justScored: false,
+    number: JERSEY_NUMBERS[fullName(player)] ?? null,
   };
 }
 
@@ -606,3 +629,30 @@ export function createMockShowModel(overrides: Partial<ShowModel> = {}): ShowMod
 }
 
 export const MOCK_OWNER_MEDIA = new Map<number, OwnerMedia>();
+
+/** Gründe, wie die Regie sie liefern würde (orange Zeile auf Karten und Tiles). */
+export const MOCK_REASONS: Record<number, string> = {
+  1: 'Touchdown Kelce · vor 40 s',
+  2: 'Big Play A.J. Brown · vor 3 min',
+  4: 'Vorentscheidung · vor 6 min',
+};
+
+/** Tastenliste für die Vorschau der Tastenübersicht; die echte Liste kommt von der Show-Seite. */
+export const MOCK_SHORTCUTS: Array<{ keys: string[]; label: string }> = [
+  { keys: ['A'], label: 'Auto-Regie' },
+  { keys: ['S'], label: 'Spotlight festhalten' },
+  { keys: ['K'], label: 'Konferenz' },
+  { keys: ['1–5'], label: 'Matchup ins Spotlight' },
+  { keys: ['←', '→'], label: 'Vorheriges / nächstes Matchup' },
+  { keys: ['P'], label: 'Matchup anpinnen' },
+  { keys: ['?'], label: 'Diese Übersicht' },
+];
+
+/** Tauscht zwei Tabellenplätze (für den Tabellen-Moment in der Vorschau). */
+export function swapSeeds(standings: ShowStandingRow[], firstSeed: number, secondSeed: number): ShowStandingRow[] {
+  return standings.map((row) => {
+    if (row.seed !== firstSeed && row.seed !== secondSeed) return row;
+    const seed = row.seed === firstSeed ? secondSeed : firstSeed;
+    return { ...row, seed, inPlayoffs: seed <= 6, seedDelta: row.seedDelta + (row.seed - seed) };
+  });
+}

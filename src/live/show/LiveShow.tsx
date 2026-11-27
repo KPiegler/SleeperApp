@@ -1,29 +1,35 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react';
+import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/600.css';
+import '@fontsource/barlow-condensed/700.css';
+import type { DirectorCommand, DirectorState } from '../director/types';
 import type { LiveEvent } from '../events/types';
-import { BottomTicker } from './BottomTicker';
+import { ConferenceView, OnAirLine } from './ConferenceView';
 import { EventTimeline } from './EventTimeline';
-import { formatClock, matchupAccents } from './format';
+import { formatClock } from './format';
 import { useIdle, useSizeClass } from './hooks';
-import { InsertLayer } from './inserts/InsertLayer';
+import { IdentityProvider, IDENTITY_TRANSITION, type IdentityState } from './identity';
+import { InsertLayer, useInsertVisibility } from './inserts/InsertLayer';
 import type { InsertContext, ShowPlayersMap } from './inserts/insertContent';
-import { TeamAvatar } from './media';
-import type { OwnerMedia, ShowModel } from './model';
-import { PlayoffRace } from './PlayoffRace';
+import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
+import { NflStrip } from './NflStrip';
+import { PlayoffPanel, PlayoffTable, usePlayoffMoment } from './PlayoffPanel';
+import { PLAYOFF_TABLE_COOLDOWN_MS } from './playoffChange';
 import { RecapShow } from './RecapShow';
-import { advanceRotation, jumpToMatchup, slotDwellSeconds, slotKey, type RotationParams, type RotationState } from './rotation';
 import { ScoreRail } from './ScoreRail';
 import { ShowIntro } from './ShowIntro';
-import { MatchupSpotlight, SpotlightStage } from './Spotlight';
+import { MatchupSpotlight } from './Spotlight';
 import type { ShowFeatures, ShowPhase } from './types';
 import './show.css';
 
 const IDLE_MS = 3000;
-/** Auf kleineren Screens rotiert die Playoff-Tabelle nach so vielen Matchups ins Spotlight. */
-const STANDINGS_EVERY_MATCHUPS = 3;
 
 export interface LiveShowProps {
   model: ShowModel;
+  /** Was die Regie zeigt; die Show rendert nur, sie entscheidet nichts. */
+  director: DirectorState;
+  onDirectorCommand(command: DirectorCommand): void;
   activeInsert: LiveEvent | null;
   onInsertDone: () => void;
   ownerMedia: Map<number, OwnerMedia>;
@@ -36,57 +42,6 @@ export interface LiveShowProps {
   onExit(): void;
 }
 
-function useSpotlightRotation({
-  model,
-  enabled,
-  params,
-  standingsEvery,
-  activeInsert,
-}: {
-  model: ShowModel;
-  enabled: boolean;
-  params: RotationParams;
-  standingsEvery: number | null;
-  activeInsert: LiveEvent | null;
-}) {
-  const options = useMemo(() => ({ standingsEvery }), [standingsEvery]);
-  const [state, setState] = useState<RotationState>(() =>
-    advanceRotation({ slot: null, matchupsSinceStandings: 0 }, model.matchups, options),
-  );
-  // Der Timer soll bei jedem Poll weiterlaufen, nicht neu starten: Matchups über Ref lesen.
-  const matchupsRef = useRef(model.matchups);
-  matchupsRef.current = model.matchups;
-
-  const { slot } = state;
-  const slotMissing =
-    slot == null
-      ? model.matchups.length > 0
-      : (slot.kind === 'matchup' && !model.matchups.some((matchup) => matchup.matchupId === slot.matchupId)) ||
-        (slot.kind === 'standings' && standingsEvery == null);
-
-  useEffect(() => {
-    if (slotMissing) setState((previous) => advanceRotation({ ...previous, slot: null }, matchupsRef.current, options));
-  }, [slotMissing, options]);
-
-  useEffect(() => {
-    if (!enabled || slot == null) return;
-    const dwellMs = slotDwellSeconds(slot, matchupsRef.current, params) * 1000;
-    const timer = window.setTimeout(() => setState((previous) => advanceRotation(previous, matchupsRef.current, options)), dwellMs);
-    return () => window.clearTimeout(timer);
-  }, [slot, enabled, params, options]);
-
-  const insertMatchupId = activeInsert?.matchupId ?? null;
-  const insertId = activeInsert?.id ?? null;
-  useEffect(() => {
-    if (insertId != null && insertMatchupId != null) setState((previous) => jumpToMatchup(previous, insertMatchupId));
-  }, [insertId, insertMatchupId]);
-
-  return {
-    slot,
-    select: (matchupId: number) => setState((previous) => jumpToMatchup(previous, matchupId)),
-  };
-}
-
 function StaleBadge({ status }: { status: ShowModel['status'] }) {
   return (
     <div className="ls-stale" role="status">
@@ -96,12 +51,22 @@ function StaleBadge({ status }: { status: ShowModel['status'] }) {
   );
 }
 
+/** Spieler, dessen Live-Zeile gerade im Spotlight zu sehen ist - nur dann fliegt sein Foto in den TD-Hero. */
+function visibleLivePlayer(matchup: ShowMatchup | undefined, playerId: string | undefined): string | null {
+  if (!matchup || !playerId) return null;
+  const visible = matchup.sides.some((side) => side?.starters.some((player) => player.playerId === playerId && player.status === 'live'));
+  return visible ? playerId : null;
+}
+
 /**
- * Kiosk-Show für Beamer und großen Screen: Score-Rail mit allen Matchups, rotierendes Spotlight,
- * Playoff-Rennen, Verlauf und Laufband; darüber Inserts, Intro und Recap.
+ * Kiosk-Show für Beamer und großen Screen (sketch-v7): Rail mit allen Matchups, darunter Spotlight
+ * oder Konferenz je nach Regie, rechts Playoff-Rennen und Verlauf, unten die NFL-Leiste; darüber
+ * Inserts, Playoff-Tabellen-Moment, Intro und Recap.
  */
 export function LiveShow({
   model,
+  director,
+  onDirectorCommand,
   activeInsert,
   onInsertDone,
   ownerMedia,
@@ -123,22 +88,10 @@ export function LiveShow({
   const playoffRaceEnabled = features.isEnabled('playoffRace');
   const timelineEnabled = features.isEnabled('eventTimeline');
   const gameStripEnabled = features.isEnabled('nflGameStrip');
-  const rotationEnabled = features.isEnabled('spotlightRotation');
-  const minSec = features.getParam<number>('spotlightRotation', 'minSec');
-  const maxSec = features.getParam<number>('spotlightRotation', 'maxSec');
-  const rotationParams = useMemo(() => ({ minSec, maxSec }), [minSec, maxSec]);
+  const showRedZone = features.isEnabled('redZoneBadge');
+  const sharedLayout = features.isEnabled('spotlightTransitions') && !reducedMotion;
   const timelineItems = features.getParam<number>('eventTimeline', 'maxItems');
-
-  const sidePanel = sizeClass === 'xl' && (playoffRaceEnabled || timelineEnabled);
-  const standingsInRotation = playoffRaceEnabled && sizeClass !== 'xl' && model.standings.length > 0;
-
-  const { slot, select } = useSpotlightRotation({
-    model,
-    enabled: rotationEnabled && phase === 'live',
-    params: rotationParams,
-    standingsEvery: standingsInRotation ? STANDINGS_EVERY_MATCHUPS : null,
-    activeInsert,
-  });
+  const sidePanel = playoffRaceEnabled || timelineEnabled;
 
   // Intro/Recap ausgeschaltet: Phase sofort weiterreichen statt hängen zu bleiben.
   useEffect(() => {
@@ -152,102 +105,124 @@ export function LiveShow({
     () => ({ model, players, ownerMedia, ownerWalkup: features.isEnabled('ownerWalkup') }),
     [model, players, ownerMedia, features],
   );
+  const insert = useInsertVisibility(phase === 'live' ? activeInsert : null, onInsertDone, features.getParam<number>('touchdown', 'durationSec'));
+  const tableCooldownSec = features.getParam<number | undefined>('playoffRace', 'tableCooldownSec');
+  const playoffMoment = usePlayoffMoment(
+    model.standings,
+    model.playoffTeams,
+    playoffRaceEnabled && phase === 'live',
+    tableCooldownSec != null ? tableCooldownSec * 1000 : PLAYOFF_TABLE_COOLDOWN_MS,
+  );
 
-  const spotlightMatchup = slot?.kind === 'matchup' ? model.matchups.find((matchup) => matchup.matchupId === slot.matchupId) : undefined;
-  const wipeColors: [string, string] = spotlightMatchup
-    ? matchupAccents(spotlightMatchup.sides[0].rosterId, spotlightMatchup.sides[1]?.rosterId ?? null)
-    : ['#6366f1', '#f97316'];
-  // Auf kleineren Screens wandert der Verlauf ins Laufband.
-  const tickerEvents = timelineEnabled && sizeClass !== 'xl' ? model.recentEvents.slice(0, timelineItems) : [];
+  const focused = model.matchups.find((matchup) => matchup.matchupId === director.matchupId) ?? model.matchups[0];
+  const view = focused ? director.view : 'conference';
+  const spotlightOn = view === 'spotlight' && focused != null;
+  const shownInSpotlight = spotlightOn && insert.visible?.matchupId === focused.matchupId ? focused : undefined;
+
+  const identity: IdentityState = {
+    enabled: sharedLayout,
+    view,
+    focusedMatchupId: focused?.matchupId ?? null,
+    heroPlayerId: insert.visible?.type === 'touchdown' ? visibleLivePlayer(shownInSpotlight, insert.visible.playerId) : null,
+    finalMatchupId: insert.visible?.type === 'matchupFinal' && shownInSpotlight ? shownInSpotlight.matchupId : null,
+  };
 
   return (
     <MotionConfig reducedMotion={reducedMotion ? 'always' : 'user'}>
-      <div
-        ref={rootRef}
-        className={`ls-root ls-size-${sizeClass} ${idle ? 'is-idle' : ''} ${reducedMotion ? 'is-reduced' : ''}`}
-      >
-        <div className="ls-stage">
-          <div className="ls-backdrop" aria-hidden="true" />
-          <div className="ls-top">
-            <div className="ls-brand">
-              <TeamAvatar className="ls-brand-crest" name={model.leagueName} imageUrl={model.leagueAvatarUrl} accent="#6366f1" />
-              <span className="ls-brand-text">
-                <span className="ls-brand-league">{model.leagueName}</span>
-                <span className="ls-brand-week">
-                  Week {model.week}
-                  <span className="ls-brand-live">
-                    <span className="ls-live-dot" />
-                    {model.dayFinished ? 'Final' : 'Live'}
-                  </span>
-                </span>
-                {model.status.source === 'sim' && <span className="ls-badge-sim">Simulation</span>}
-              </span>
-            </div>
-            <ScoreRail matchups={model.matchups} activeMatchupId={spotlightMatchup?.matchupId ?? null} onSelect={select} />
-          </div>
+      <IdentityProvider value={identity}>
+        <div ref={rootRef} className={`ls-root ls-size-${sizeClass} ${idle ? 'is-idle' : ''} ${reducedMotion ? 'is-reduced' : ''}`}>
+          <LayoutGroup>
+            <div className={`ls-stage is-${view} ${sidePanel ? 'has-side' : ''}`}>
+              <ScoreRail model={model} director={director} onDirectorCommand={onDirectorCommand} />
 
-          <main className={`ls-main ${sidePanel ? 'has-side' : ''}`}>
-            {slot && (
-              <SpotlightStage
-                slotKey={slotKey(slot)}
-                colors={wipeColors}
-                transitions={features.isEnabled('spotlightTransitions')}
-              >
-                {slot.kind === 'standings' ? (
-                  <PlayoffRace standings={model.standings} playoffTeams={model.playoffTeams} variant="spotlight" />
-                ) : spotlightMatchup ? (
-                  <MatchupSpotlight
-                    matchup={spotlightMatchup}
+              {/* Ohne Exit-Animation: die Zeile hat nur in der Konferenz einen Platz im Grid. */}
+              {view === 'conference' && <OnAirLine matchups={model.matchups} upNext={director.upNext} />}
+
+              <main className="ls-main">
+                {/* popLayout: die alte Ansicht blendet frei schwebend aus, die neue steht sofort im Layout,
+                    damit die Shared Elements ihr Ziel kennen. */}
+                <AnimatePresence mode="popLayout" initial={false}>
+                  <motion.div
+                    key={spotlightOn ? `spotlight-${focused.matchupId}` : 'conference'}
+                    className="ls-view"
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0 }}
+                    transition={{ ...IDENTITY_TRANSITION, duration: 0.35 }}
+                  >
+                    {spotlightOn ? (
+                      <MatchupSpotlight
+                        matchup={focused}
+                        players={players}
+                        showLeverage={features.isEnabled('leverageSpotlight')}
+                        showRedZone={showRedZone}
+                      />
+                    ) : (
+                      <ConferenceView
+                        matchups={model.matchups}
+                        director={director}
+                        players={players}
+                        showRedZone={showRedZone}
+                        onDirectorCommand={onDirectorCommand}
+                      />
+                    )}
+                  </motion.div>
+                </AnimatePresence>
+              </main>
+
+              {sidePanel && (
+                <motion.aside className="ls-side" layout="position" transition={IDENTITY_TRANSITION}>
+                  {playoffRaceEnabled && (
+                    <PlayoffPanel
+                      standings={model.standings}
+                      playoffTeams={model.playoffTeams}
+                      lent={playoffMoment != null}
+                      sharedLayout={sharedLayout}
+                    />
+                  )}
+                  {timelineEnabled && <EventTimeline events={model.recentEvents} maxItems={timelineItems} />}
+                </motion.aside>
+              )}
+
+              {gameStripEnabled && <NflStrip games={model.games} />}
+
+              <PlayoffTable moment={playoffMoment} standings={model.standings} playoffTeams={model.playoffTeams} />
+
+              {phase === 'live' && (
+                <InsertLayer
+                  visible={insert.visible}
+                  durationSec={insert.durationSec}
+                  onExitComplete={insert.handleExitComplete}
+                  context={insertContext}
+                  heroPlayerId={identity.heroPlayerId}
+                  finalMatchupId={identity.finalMatchupId}
+                />
+              )}
+
+              <AnimatePresence>
+                {phase === 'intro' && introEnabled && <ShowIntro key="intro" model={model} onDone={onIntroDone} />}
+              </AnimatePresence>
+              <AnimatePresence>
+                {phase === 'recap' && recapEnabled && (
+                  <RecapShow
+                    key="recap"
+                    model={model}
                     players={players}
-                    showLeverage={features.isEnabled('leverageSpotlight')}
-                    showRedZone={features.isEnabled('redZoneBadge')}
+                    slideSec={features.getParam<number>('recapShow', 'slideSec')}
+                    onDone={onRecapDone}
                   />
-                ) : null}
-              </SpotlightStage>
-            )}
-            {sidePanel && (
-              <aside className="ls-side">
-                {playoffRaceEnabled && <PlayoffRace standings={model.standings} playoffTeams={model.playoffTeams} variant="panel" />}
-                {timelineEnabled && <EventTimeline events={model.recentEvents} maxItems={timelineItems} />}
-              </aside>
-            )}
-          </main>
+                )}
+              </AnimatePresence>
 
-          {(gameStripEnabled || tickerEvents.length > 0) && (
-            <BottomTicker games={model.games} events={tickerEvents} showGames={gameStripEnabled} />
-          )}
-
-          {phase === 'live' && (
-            <InsertLayer
-              event={activeInsert}
-              onInsertDone={onInsertDone}
-              context={insertContext}
-              touchdownSec={features.getParam<number>('touchdown', 'durationSec')}
-            />
-          )}
-
-          <AnimatePresence>
-            {phase === 'intro' && introEnabled && <ShowIntro key="intro" model={model} onDone={onIntroDone} />}
-          </AnimatePresence>
-          <AnimatePresence>
-            {phase === 'recap' && recapEnabled && (
-              <RecapShow
-                key="recap"
-                model={model}
-                players={players}
-                slideSec={features.getParam<number>('recapShow', 'slideSec')}
-                onDone={onRecapDone}
-              />
-            )}
-          </AnimatePresence>
-
-          {features.isEnabled('staleBadge') && model.status.stale && <StaleBadge status={model.status} />}
-          {simControls && <div className="ls-sim-bar">{simControls}</div>}
-          <button type="button" className="ls-exit" onClick={onExit} aria-label="Show beenden">
-            ✕
-          </button>
+              {features.isEnabled('staleBadge') && model.status.stale && <StaleBadge status={model.status} />}
+              {simControls && <div className="ls-sim-bar">{simControls}</div>}
+              <button type="button" className="ls-exit" onClick={onExit} aria-label="Show beenden">
+                ✕
+              </button>
+            </div>
+          </LayoutGroup>
         </div>
-      </div>
+      </IdentityProvider>
     </MotionConfig>
   );
 }

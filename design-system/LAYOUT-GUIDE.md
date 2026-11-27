@@ -12,8 +12,9 @@ Owner-approved 2026-11-27 (sketch v7). Binding for all show UI (`src/live/show/*
 | Spotlight | rail (brand + 5 matchup tiles) / spotlight panel (header: teams + score + win bar + leverage line; two player lists) · right column (Playoff-Rennen, Verlauf) / NFL strip |
 | Konferenz | rail / "Konferenz · gleich im Spotlight: …" line / 5 matchup cards (reason, 2 owners + scores, win bar, live chips, small lines for all other starters, footer) · right column / NFL strip |
 | Takeover inserts | full screen: touchdown, final, season record, playoffs clinched |
-| Panel inserts | ≥ 1/3 screen height, centred or bottom: lead change, milestones, big play, ex-player, decided, win-prob swing, bench check, team milestone, playoff in/out |
-Mode indicator (Auto / Spotlight / Konferenz, pin) sits quietly in the rail's brand cell.
+| Panel inserts | ≈ 35 % screen height, centred or bottom: lead change, milestones, big play, ex-player, decided, win-prob swing, bench check, team milestone, playoff in/out |
+Mode indicator (Auto / Spotlight / Konferenz, pin) sits quietly in the rail's brand cell. Keyboard: A/S/K mode, ←/→ and 1–5 matchup, P pin, F fullscreen, M mute, E settings, Space sim pause, ? help (`src/live/director/shortcuts.ts`).
+Takeover inserts keep their broadcast styling (weights up to 900, uppercase kickers): owner-approved exception.
 
 ## Colour
 | Token | Value | Use |
@@ -76,7 +77,7 @@ Order inside a side: live first, then done, then pre. All starters always visibl
 
 ## Motion
 Motion v14 (`motion/react`). One easing `cubic-bezier(0.22, 1, 0.36, 1)`; 300–600 ms; stagger 40–60 ms. Base layout static: no loops, pulses, marquees.
-Shared elements (`layoutId`): `matchup-{id}-score`, `team-{rosterId}-avatar`, `player-{id}`, `player-{id}-photo`, `player-{id}-number`, `seed-{rosterId}`. Rail tile ↔ spotlight, card ↔ spotlight, small line ↔ live row, live row ↔ TD takeover, score ↔ FINAL, playoff panel ↔ big table (reorder 600 ms, stagger 60 ms, hold 6 s). Reduced-motion setting → crossfade only.
+Shared elements (`layoutId`): `matchup-{id}-score-{rosterId}` (one per side: tile/card stack them, spotlight puts them side by side), `matchup-{id}-winbar`, `matchup-{id}-panel` (card ↔ spotlight background), `team-{rosterId}-avatar`, `player-{id}`, `player-{id}-photo`, `player-{id}-number`, `seed-{rosterId}`. Exactly one element owns an id at a time (`identityHost()` in `src/live/show/identity.tsx`). Rail tile ↔ spotlight, card ↔ spotlight, small line ↔ live row, live row ↔ TD takeover, score ↔ FINAL, playoff panel ↔ big table (reorder 600 ms, stagger 60 ms, hold 6 s). Reduced-motion setting → crossfade only.
 
 ## Eye path
 1 rail (all scores) → 2 spotlight score / Konferenz scores → 3 live players → 4 playoff race → 5 Verlauf → 6 small lines, NFL strip.

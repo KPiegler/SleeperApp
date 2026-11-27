@@ -22,6 +22,8 @@ export interface ShowPlayer {
   headshotUrl: string | null;
   /** Gerade gepunktet - für ein kurzes Highlight im Spotlight. */
   justScored: boolean;
+  /** Trikotnummer - hilft, den Spieler im TV-Bild zu erkennen. */
+  number: number | null;
 }
 
 export interface ShowSide {

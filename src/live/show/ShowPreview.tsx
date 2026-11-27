@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import type { DirectorCommand, DirectorState, ShowMode } from '../director/types';
 import type { LiveEvent } from '../events/types';
 import { FEATURES } from '../settings/registry';
 import { LiveShow } from './LiveShow';
-import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA } from './mockModel';
+import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, MOCK_SHORTCUTS, swapSeeds } from './mockModel';
 import type { ShowModel } from './model';
+import { ShortcutHelp } from './ShortcutHelp';
 import type { ShowFeatures, ShowPhase } from './types';
 
 interface FrameSize {
@@ -22,36 +24,39 @@ const FRAME_SIZES: FrameSize[] = [
   { id: '1024x768', label: 'Kompakt', width: 1024, height: 768 },
 ];
 
-const INSERT_BUTTONS: Array<{ id: string; label: string; group: 'Takeover' | 'Bauchbinde' | 'Eck-Insert' }> = [
-  { id: 'td-kelce-q3', label: 'Touchdown', group: 'Takeover' },
-  { id: 'record-5', label: 'Saisonrekord', group: 'Takeover' },
-  { id: 'final-m3', label: 'Endstand', group: 'Takeover' },
-  { id: 'clinch-5', label: 'Playoffs gesichert', group: 'Takeover' },
-  { id: 'lead-m1-3', label: 'Führungswechsel', group: 'Bauchbinde' },
-  { id: 'milestone-burrow-30', label: '30 Punkte', group: 'Bauchbinde' },
-  { id: 'bigplay-ajbrown-41', label: 'Big Play', group: 'Bauchbinde' },
-  { id: 'int-jackson', label: 'Interception', group: 'Bauchbinde' },
-  { id: 'ex-odunze', label: 'Der Ex', group: 'Bauchbinde' },
-  { id: 'decided-m4', label: 'Vorentscheidung', group: 'Bauchbinde' },
-  { id: 'playoff-in-4', label: 'Playoff rein', group: 'Bauchbinde' },
-  { id: 'swing-m1', label: 'Siegchance-Swing', group: 'Eck-Insert' },
-  { id: 'team100-7', label: 'Team 100', group: 'Eck-Insert' },
-  { id: 'bench-9', label: 'Bank-Check', group: 'Eck-Insert' },
+const INSERT_BUTTONS: Array<{ id: string; label: string; group: 'Vollbild' | 'Panel' }> = [
+  { id: 'td-kelce-q3', label: 'Touchdown', group: 'Vollbild' },
+  { id: 'record-5', label: 'Saisonrekord', group: 'Vollbild' },
+  { id: 'final-m3', label: 'Endstand', group: 'Vollbild' },
+  { id: 'clinch-5', label: 'Playoffs gesichert', group: 'Vollbild' },
+  { id: 'lead-m1-3', label: 'Führungswechsel', group: 'Panel' },
+  { id: 'milestone-burrow-30', label: '30 Punkte', group: 'Panel' },
+  { id: 'bigplay-ajbrown-41', label: 'Big Play', group: 'Panel' },
+  { id: 'int-jackson', label: 'Interception', group: 'Panel' },
+  { id: 'ex-odunze', label: 'Der Ex', group: 'Panel' },
+  { id: 'decided-m4', label: 'Vorentscheidung', group: 'Panel' },
+  { id: 'playoff-in-4', label: 'Playoff rein', group: 'Panel' },
+  { id: 'swing-m1', label: 'Siegchance-Swing', group: 'Panel' },
+  { id: 'team100-7', label: 'Team 100', group: 'Panel' },
+  { id: 'bench-9', label: 'Bank-Check', group: 'Panel' },
 ];
 
-function useMockFeatures(overrides: Record<string, boolean>, dwellSec: number | null): ShowFeatures {
+/** Vorschau: Inserts nur auf Knopfdruck, die große Tabelle ohne Abstand, damit jeder Klick etwas zeigt. */
+const PREVIEW_PARAMS: Record<string, Record<string, unknown>> = { playoffRace: { tableCooldownSec: 0 } };
+
+function useMockFeatures(overrides: Record<string, boolean>, touchdownHoldSec: number | null): ShowFeatures {
   return useMemo(
     () => ({
       isEnabled: (id: string) => overrides[id] ?? FEATURES.find((feature) => feature.id === id)?.defaultEnabled ?? false,
       getParam: <T,>(id: string, key: string): T => {
-        // Schnelle Rotation zum Zuschauen: ?dwell=3 setzt Min- und Maxdauer.
-        if (dwellSec != null && id === 'spotlightRotation') return dwellSec as T;
+        if (touchdownHoldSec != null && id === 'touchdown' && key === 'durationSec') return touchdownHoldSec as T;
+        if (PREVIEW_PARAMS[id]?.[key] !== undefined) return PREVIEW_PARAMS[id][key] as T;
         const feature = FEATURES.find((candidate) => candidate.id === id);
         const params: ReadonlyArray<{ key: string; default: unknown }> = feature?.params ?? [];
         return params.find((param) => param.key === key)?.default as T;
       },
     }),
-    [overrides, dwellSec],
+    [overrides, touchdownHoldSec],
   );
 }
 
@@ -81,42 +86,105 @@ function readSearch(): URLSearchParams {
   return new URLSearchParams(window.location.search);
 }
 
+const PIN_MS = 5 * 60_000;
+
+/** Die nächsten drei Matchups nach `matchupId`, reihum. */
+function upNextAfter(matchupId: number, matchupIds: number[]): number[] {
+  const index = matchupIds.indexOf(matchupId);
+  return [1, 2, 3].map((offset) => matchupIds[(index + offset) % matchupIds.length]).filter((id) => id !== matchupId);
+}
+
 /**
- * Vorschau der Show mit Mock-Spieltag: Inserts auslösen, Intro/Recap starten, Größen-Rahmen
- * für 720p bis 1440p. URL-Parameter für Screenshots: `size`, `phase`, `insert`, `bare`, `rotation=off`, `dwell`, `reduced`, `stale`.
+ * Mock-Regie für die Vorschau: dieselben Kommandos wie die echte Regie, aber ohne Automatik.
+ * Fokus pinnt wie im Live-Betrieb für 5 Minuten.
+ */
+function applyMockCommand(state: DirectorState, command: DirectorCommand, matchupIds: number[]): DirectorState {
+  const step = (offset: number) => {
+    const index = matchupIds.indexOf(state.matchupId ?? matchupIds[0]);
+    return matchupIds[(index + offset + matchupIds.length) % matchupIds.length];
+  };
+  switch (command.type) {
+    case 'setMode':
+      return { ...state, mode: command.mode, view: command.mode === 'conference' ? 'conference' : 'spotlight' };
+    case 'focus':
+      return { ...state, view: 'spotlight', matchupId: command.matchupId, upNext: upNextAfter(command.matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
+    case 'focusIndex': {
+      const matchupId = matchupIds[command.index] ?? state.matchupId;
+      return matchupId == null ? state : { ...state, view: 'spotlight', matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
+    }
+    case 'next':
+    case 'previous': {
+      const matchupId = step(command.type === 'next' ? 1 : -1);
+      return { ...state, matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: null };
+    }
+    case 'togglePin':
+      return { ...state, pinnedUntil: state.pinnedUntil == null ? Date.now() + PIN_MS : null };
+  }
+}
+
+/**
+ * Vorschau der Show mit Mock-Spieltag: Regie (Auto/Spotlight/Konferenz, Fokus, Weiter), jedes Insert,
+ * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
+ * URL-Parameter für Screenshots: `size`, `phase`, `view=conference`, `focus`, `insert`, `hold` (Sekunden
+ * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`.
  */
 export function ShowPreview() {
   const search = useMemo(readSearch, []);
   const bare = search.has('bare');
   const [sizeId, setSizeId] = useState(search.get('size') ?? '1280x720');
   const [phase, setPhase] = useState<ShowPhase>((search.get('phase') as ShowPhase | null) ?? 'live');
-  const [overrides, setOverrides] = useState<Record<string, boolean>>(() => ({
-    spotlightRotation: search.get('rotation') !== 'off',
-    reducedMotion: search.has('reduced'),
-  }));
+  const [overrides, setOverrides] = useState<Record<string, boolean>>(() => ({ reducedMotion: search.has('reduced') }));
   const [stale, setStale] = useState(search.has('stale'));
   const [liveTick, setLiveTick] = useState(false);
   const [tickIndex, setTickIndex] = useState(0);
+  const [seedsSwapped, setSeedsSwapped] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(search.has('help'));
   const events = useMemo(() => createMockShowModel().recentEvents, []);
   const initialInsert = search.get('insert');
   const [activeInsert, setActiveInsert] = useState<LiveEvent | null>(() => {
     const event = initialInsert ? events.find((candidate) => candidate.id === initialInsert || candidate.type === initialInsert) : null;
     return event ? freshEvent(event) : null;
   });
-  const dwellParam = search.get('dwell');
-  const features = useMockFeatures(overrides, dwellParam ? Number(dwellParam) : null);
+  const holdParam = search.get('hold');
+  const features = useMockFeatures(overrides, holdParam ? Number(holdParam) : null);
   const players = useMemo(buildMockPlayers, []);
   const baseModel = useMemo(() => createMockShowModel(), []);
   const model = useMemo(() => {
     const ticked = tickIndex > 0 ? tickModel(baseModel, tickIndex) : baseModel;
-    return { ...ticked, status: { ...ticked.status, stale } };
-  }, [baseModel, tickIndex, stale]);
+    const standings = seedsSwapped ? swapSeeds(ticked.standings, 5, 7) : ticked.standings;
+    return { ...ticked, standings, status: { ...ticked.status, stale } };
+  }, [baseModel, tickIndex, stale, seedsSwapped]);
+  const matchupIds = useMemo(() => model.matchups.map((matchup) => matchup.matchupId), [model.matchups]);
+
+  const [director, setDirector] = useState<DirectorState>(() => {
+    const focus = Number(search.get('focus') ?? 1);
+    const conference = search.get('view') === 'conference';
+    return {
+      mode: conference ? 'conference' : 'auto',
+      view: conference ? 'conference' : 'spotlight',
+      matchupId: focus,
+      reasonByMatchup: MOCK_REASONS,
+      upNext: upNextAfter(focus, matchupIds),
+      pinnedUntil: null,
+    };
+  });
+  const onDirectorCommand = useCallback(
+    (command: DirectorCommand) => setDirector((previous) => applyMockCommand(previous, command, matchupIds)),
+    [matchupIds],
+  );
 
   useEffect(() => {
     if (!liveTick) return;
     const timer = window.setInterval(() => setTickIndex((index) => index + 1), 2500);
     return () => window.clearInterval(timer);
   }, [liveTick]);
+
+  // ?swap: Tabellen-Moment kurz nach dem Laden auslösen (die erste Tabelle ist die Vergleichsbasis).
+  useEffect(() => {
+    if (!search.has('swap')) return;
+    const timer = window.setTimeout(() => setSeedsSwapped(true), 600);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const fire = (eventId: string) => {
     const event = events.find((candidate) => candidate.id === eventId);
@@ -125,6 +193,7 @@ export function ShowPreview() {
   const onInsertDone = useCallback(() => setActiveInsert(null), []);
   const onIntroDone = useCallback(() => setPhase('live'), []);
   const onRecapDone = useCallback(() => setPhase('live'), []);
+  const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   const frame = FRAME_SIZES.find((size) => size.id === sizeId) ?? FRAME_SIZES[0];
   const stageRef = useRef<HTMLDivElement>(null);
@@ -141,33 +210,43 @@ export function ShowPreview() {
   }, [frame]);
 
   const show = (
-    <LiveShow
-      model={model}
-      activeInsert={activeInsert}
-      onInsertDone={onInsertDone}
-      ownerMedia={MOCK_OWNER_MEDIA}
-      players={players}
-      features={features}
-      phase={phase}
-      onIntroDone={onIntroDone}
-      onRecapDone={onRecapDone}
-      simControls={
-        <span className="lsp-sim-controls">
-          <button type="button" onClick={() => setLiveTick((value) => !value)}>
-            {liveTick ? '⏸ Pause' : '▶ Live-Tick'}
-          </button>
-          <span>Sim · So 21:42</span>
-        </span>
-      }
-      onExit={() => window.history.back()}
-    />
+    <>
+      <LiveShow
+        model={model}
+        director={director}
+        onDirectorCommand={onDirectorCommand}
+        activeInsert={activeInsert}
+        onInsertDone={onInsertDone}
+        ownerMedia={MOCK_OWNER_MEDIA}
+        players={players}
+        features={features}
+        phase={phase}
+        onIntroDone={onIntroDone}
+        onRecapDone={onRecapDone}
+        simControls={
+          <span className="lsp-sim-controls">
+            <button type="button" onClick={() => setLiveTick((value) => !value)}>
+              {liveTick ? '⏸ Pause' : '▶ Live-Tick'}
+            </button>
+            <span>Sim · So 21:42</span>
+          </span>
+        }
+        onExit={() => window.history.back()}
+      />
+      <ShortcutHelp open={helpOpen} onClose={closeHelp} shortcuts={MOCK_SHORTCUTS} />
+    </>
   );
 
   // Ohne Toolbar: Playwright stellt die Fenstergröße selbst ein.
   if (bare) return show;
 
-  const groups = ['Takeover', 'Bauchbinde', 'Eck-Insert'] as const;
+  const groups = ['Vollbild', 'Panel'] as const;
   const toggle = (id: string) => setOverrides((previous) => ({ ...previous, [id]: !features.isEnabled(id) }));
+  const modes: Array<[ShowMode, string]> = [
+    ['auto', 'Auto'],
+    ['spotlight', 'Spotlight'],
+    ['conference', 'Konferenz'],
+  ];
 
   return (
     <div className="lsp">
@@ -179,6 +258,21 @@ export function ShowPreview() {
           <button type="button" onClick={() => setPhase('live')}>Live</button>
           <button type="button" onClick={() => setPhase('recap')}>Recap</button>
         </span>
+        <span className="lsp-group">
+          <em>Regie</em>
+          {modes.map(([mode, label]) => (
+            <button type="button" key={mode} aria-pressed={director.mode === mode} onClick={() => onDirectorCommand({ type: 'setMode', mode })}>
+              {label}
+            </button>
+          ))}
+          {matchupIds.map((matchupId, index) => (
+            <button type="button" key={matchupId} onClick={() => onDirectorCommand({ type: 'focusIndex', index })}>
+              {index + 1}
+            </button>
+          ))}
+          <button type="button" onClick={() => onDirectorCommand({ type: 'next' })}>Weiter</button>
+          <button type="button" onClick={() => onDirectorCommand({ type: 'togglePin' })}>Pin</button>
+        </span>
         {groups.map((group) => (
           <span className="lsp-group" key={group}>
             <em>{group}</em>
@@ -189,6 +283,10 @@ export function ShowPreview() {
             ))}
           </span>
         ))}
+        <span className="lsp-group">
+          <button type="button" onClick={() => setSeedsSwapped((value) => !value)}>Tabelle: Platz 5 ↔ 7</button>
+          <button type="button" onClick={() => setHelpOpen(true)}>Tasten</button>
+        </span>
         <span className="lsp-group">
           <em>Größe</em>
           <select value={sizeId} onChange={(event) => setSizeId(event.target.value)}>
@@ -202,7 +300,7 @@ export function ShowPreview() {
         <span className="lsp-group">
           <label><input type="checkbox" checked={liveTick} onChange={() => setLiveTick(!liveTick)} /> Live-Tick</label>
           <label><input type="checkbox" checked={stale} onChange={() => setStale(!stale)} /> Daten veraltet</label>
-          <label><input type="checkbox" checked={features.isEnabled('spotlightRotation')} onChange={() => toggle('spotlightRotation')} /> Rotation</label>
+          <label><input type="checkbox" checked={features.isEnabled('spotlightTransitions')} onChange={() => toggle('spotlightTransitions')} /> Übergänge</label>
           <label><input type="checkbox" checked={features.isEnabled('reducedMotion')} onChange={() => toggle('reducedMotion')} /> Weniger Bewegung</label>
           <label><input type="checkbox" checked={features.isEnabled('eventTimeline')} onChange={() => toggle('eventTimeline')} /> Verlauf</label>
           <label><input type="checkbox" checked={features.isEnabled('playoffRace')} onChange={() => toggle('playoffRace')} /> Playoff-Rennen</label>
@@ -231,6 +329,7 @@ const PREVIEW_CSS = `
 .lsp-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.3rem; }
 .lsp-group em { font-style: normal; color: var(--muted); margin-right: 0.2rem; }
 .lsp-toolbar button, .lsp-toolbar select { font: inherit; color: var(--text); background: var(--surface-2); border: 1px solid var(--border); border-radius: 0.4rem; padding: 0.25rem 0.55rem; cursor: pointer; }
+.lsp-toolbar button[aria-pressed='true'] { border-color: var(--accent); }
 .lsp-toolbar button:active { transform: scale(0.97); }
 .lsp-toolbar label { display: inline-flex; gap: 0.25rem; align-items: center; color: var(--muted); }
 .lsp-stage { position: relative; flex: 1 1 auto; min-height: 0; display: grid; place-items: center; overflow: hidden; padding: 0.75rem; }

@@ -90,18 +90,3 @@ export function projectorTeamColors(abbr: string | null | undefined): TeamColors
   }
   return colors;
 }
-
-const POSITION_COLORS: Record<string, string> = {
-  QB: '#f43f5e',
-  RB: '#2dd4bf',
-  WR: '#60a5fa',
-  TE: '#fb923c',
-  K: '#c084fc',
-  DEF: '#94a3b8',
-  FLEX: '#facc15',
-};
-
-export function positionColor(position: string | null): string {
-  if (!position) return '#94a3b8';
-  return POSITION_COLORS[position] ?? '#94a3b8';
-}

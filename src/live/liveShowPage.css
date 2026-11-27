@@ -180,3 +180,11 @@
     animation: none;
   }
 }
+
+.live-show-muted {
+  font-size: 0.8rem;
+  color: var(--muted);
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}

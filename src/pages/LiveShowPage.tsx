@@ -11,6 +11,9 @@ import { useOwnerMedia } from '../live/settings/mediaStore';
 import { getParam, isEnabled, useFeatureSettings } from '../live/settings/store';
 import type { FeatureId } from '../live/settings/registry';
 import { LiveShow } from '../live/show/LiveShow';
+import { ShortcutHelp } from '../live/show/ShortcutHelp';
+import { actionForKey, SHORTCUTS } from '../live/director/shortcuts';
+import { useDirector } from '../live/director/useDirector';
 import type { ShowPhase } from '../live/show/types';
 import { SimControls } from '../live/sim/SimControls';
 import { useLiveShow } from '../live/useLiveShow';
@@ -36,13 +39,16 @@ export function LiveShowPage() {
   const [started, setStarted] = useState(false);
   const [phase, setPhase] = useState<ShowPhase>('intro');
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
   const recapShownRef = useRef(false);
   const { model, activeInsert } = controller;
+  const { director, command } = useDirector(model, controller.history, controller.players);
 
   useWakeLock(started && isEnabled('wakeLock'));
 
   useEffect(() => {
-    if (!started || !activeInsert) return;
+    if (!started || !activeInsert || muted) return;
     playInsertSound(activeInsert, ownerMedia.get(activeInsert.rosterIds[0])?.soundUrl ?? null);
     // Nur beim Start eines neuen Inserts.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,6 +69,47 @@ export function LiveShowPage() {
     setStarted(true);
     sim?.clock.setPaused(false);
   };
+
+  // Tastenkürzel: Regie-Modus, Matchup-Wahl, Vollbild, Ton, Simulation, Hilfe.
+  useEffect(() => {
+    if (!started) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      const action = actionForKey(event.key);
+      if (!action) return;
+      if (settingsOpen && action.type !== 'close') return;
+      event.preventDefault();
+      switch (action.type) {
+        case 'director':
+          command(action.command);
+          break;
+        case 'fullscreen':
+          if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+          else document.documentElement.requestFullscreen?.().catch(() => {});
+          break;
+        case 'mute':
+          setMuted((value) => !value);
+          break;
+        case 'settings':
+          setSettingsOpen(true);
+          break;
+        case 'simPause':
+          if (sim) sim.clock.setPaused(!sim.clock.getState().paused);
+          break;
+        case 'help':
+          setHelpOpen((value) => !value);
+          break;
+        case 'close':
+          setHelpOpen(false);
+          setSettingsOpen(false);
+          break;
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [started, settingsOpen, command, sim]);
 
   const exit = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -97,7 +144,7 @@ export function LiveShowPage() {
     </div>
   );
 
-  if (!started || !model) {
+  if (!started || !model || !director) {
     return (
       <div className="live-show-gate">
         <div className="live-show-gate-glow" aria-hidden="true" />
@@ -141,15 +188,22 @@ export function LiveShowPage() {
         onIntroDone={() => setPhase('live')}
         onRecapDone={() => setPhase('live')}
         onExit={exit}
+        director={director}
+        onDirectorCommand={command}
         simControls={
           <div className="live-show-toolbar">
             {sim && <SimControls sim={sim} history={controller.history} onRestart={restart} onSeek={resetAfterSeek} />}
+            {muted && <span className="live-show-muted">Ton aus · M</span>}
+            <button type="button" className="live-show-gear" onClick={() => setHelpOpen(true)} aria-label="Tastenkürzel anzeigen">
+              ?
+            </button>
             <button type="button" className="live-show-gear" onClick={() => setSettingsOpen(true)} aria-label="Einstellungen öffnen">
               ⚙
             </button>
           </div>
         }
       />
+      <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} shortcuts={SHORTCUTS} />
       {settingsDrawer}
     </>
   );

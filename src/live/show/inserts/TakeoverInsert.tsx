@@ -3,6 +3,7 @@ import { motion, stagger, useReducedMotionConfig, type Variants } from 'motion/r
 import { AnimatedNumber } from '../AnimatedNumber';
 import { readableTextOn } from '../format';
 import { ShowIcon } from '../icons';
+import { IDENTITY_EASE, layoutIds } from '../identity';
 import { Headshot, NflLogo, TeamAvatar } from '../media';
 import type { InsertContent, InsertFantasyTeam } from './insertContent';
 
@@ -62,7 +63,10 @@ function FantasyChip({ team, delay }: { team: InsertFantasyTeam; delay: number }
   );
 }
 
-function FinalScoreboard({ content, reduce }: { content: InsertContent; reduce: boolean }) {
+/** Shared-Element-Flug in den Hero: startet, wenn die Panels drin sind. */
+const HERO_FLIGHT = { layout: { duration: 0.6, ease: IDENTITY_EASE, delay: 0.3 } };
+
+function FinalScoreboard({ content, reduce, sharedMatchupId }: { content: InsertContent; reduce: boolean; sharedMatchupId: number | null }) {
   const { fantasy, opponent } = content;
   if (!fantasy || !opponent) return null;
   const sides = [fantasy, opponent];
@@ -74,8 +78,9 @@ function FinalScoreboard({ content, reduce }: { content: InsertContent; reduce: 
           key={team.rosterId}
           className={`ls-to-final-side ${team.rosterId === winnerId ? 'is-winner' : ''}`}
           style={{ '--team-accent': team.accent } as CSSProperties}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, transform: `translateX(${index === 0 ? -60 : 60}px)` }}
-          animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'translateX(0px)' }}
+          // Fliegen die Scores aus dem Spotlight ein, darf die Seite nicht zusätzlich verrutschen.
+          initial={reduce || sharedMatchupId != null ? { opacity: 0 } : { opacity: 0, transform: `translateX(${index === 0 ? -60 : 60}px)` }}
+          animate={reduce || sharedMatchupId != null ? { opacity: 1 } : { opacity: 1, transform: 'translateX(0px)' }}
           transition={{ delay: BEAT.hero + index * 0.12, duration: 0.6, ease: EASE_OUT }}
         >
           {team.rosterId === winnerId && (
@@ -86,7 +91,13 @@ function FinalScoreboard({ content, reduce }: { content: InsertContent; reduce: 
           <TeamAvatar className="ls-to-final-avatar" name={team.teamName} imageUrl={team.imageUrl} accent={team.accent} />
           <span className="ls-to-final-name">{team.teamName}</span>
           <span className="ls-to-final-owner">{team.ownerName}</span>
-          <AnimatedNumber className="ls-to-final-score" value={team.points} from={0} duration={1.4} delay={BEAT.counter} />
+          {sharedMatchupId != null ? (
+            <motion.span className="ls-to-final-score" layoutId={layoutIds.score(sharedMatchupId, team.rosterId)} transition={HERO_FLIGHT}>
+              <AnimatedNumber value={team.points} />
+            </motion.span>
+          ) : (
+            <AnimatedNumber className="ls-to-final-score" value={team.points} from={0} duration={1.4} delay={BEAT.counter} />
+          )}
         </motion.div>
       ))}
     </div>
@@ -96,8 +107,18 @@ function FinalScoreboard({ content, reduce }: { content: InsertContent; reduce: 
 /**
  * Vollbild-Moment wie bei NFL Network: Lichtstreif, Teamfarben-Panels slammen rein, riesige
  * Kinetik-Schrift, Spieler-Cut-in, Punkte zählen hoch. Der Exit ist ein Wisch über die ganze Fläche.
+ * Steht der Spieler gerade im Spotlight, fliegen Foto und Nummer aus seiner Zeile in den Hero
+ * (`sharedHero`); beim FINAL fliegen die Scores aus dem Spotlight-Kopf ein.
  */
-export function TakeoverInsert({ content }: { content: InsertContent }) {
+export function TakeoverInsert({
+  content,
+  sharedHero,
+  sharedScoresMatchupId,
+}: {
+  content: InsertContent;
+  sharedHero: boolean;
+  sharedScoresMatchupId: number | null;
+}) {
   const reduce = useReducedMotionConfig() ?? false;
   const isFinal = content.type === 'matchupFinal';
   const heroIsPerson = content.person != null && !isFinal;
@@ -203,12 +224,35 @@ export function TakeoverInsert({ content }: { content: InsertContent }) {
       {heroIsPerson && content.person && (
         <motion.div
           className="ls-to-hero"
-          initial={reduce ? { opacity: 0 } : { opacity: 0, clipPath: 'inset(100% 0 0 0)', transform: 'translateX(6%)' }}
-          animate={reduce ? { opacity: 1 } : { opacity: 1, clipPath: 'inset(0% 0 0 0)', transform: 'translateX(0%)' }}
+          initial={reduce ? { opacity: 0 } : sharedHero ? { opacity: 1 } : { opacity: 0, clipPath: 'inset(100% 0 0 0)', transform: 'translateX(6%)' }}
+          animate={reduce ? { opacity: 1 } : sharedHero ? { opacity: 1 } : { opacity: 1, clipPath: 'inset(0% 0 0 0)', transform: 'translateX(0%)' }}
           transition={{ delay: BEAT.hero, duration: 0.7, ease: EASE_OUT }}
         >
-          <span className="ls-to-hero-disc" />
-          <Headshot className="ls-to-hero-img" url={content.person.headshotUrl} nflTeam={content.person.nflTeam} name={content.person.name} />
+          <motion.span
+            className="ls-to-hero-disc"
+            initial={sharedHero ? { opacity: 0 } : false}
+            animate={{ opacity: 0.85 }}
+            transition={{ delay: BEAT.hero, duration: 0.5 }}
+          />
+          <Headshot
+            className="ls-to-hero-img"
+            url={content.person.headshotUrl}
+            nflTeam={content.person.nflTeam}
+            name={content.person.name}
+            layoutId={sharedHero ? layoutIds.playerPhoto(content.person.playerId) : undefined}
+            layoutTransition={HERO_FLIGHT}
+          />
+          {content.person.number != null && (
+            <motion.span
+              className="ls-to-number"
+              layoutId={sharedHero ? layoutIds.playerNumber(content.person.playerId) : undefined}
+              initial={sharedHero || reduce ? false : { opacity: 0, transform: 'translateY(30%)' }}
+              animate={{ opacity: 1, transform: 'translateY(0%)' }}
+              transition={sharedHero ? HERO_FLIGHT : { delay: BEAT.info, duration: 0.5, ease: EASE_OUT }}
+            >
+              {content.person.number}
+            </motion.span>
+          )}
         </motion.div>
       )}
 
@@ -229,7 +273,7 @@ export function TakeoverInsert({ content }: { content: InsertContent }) {
         </motion.div>
       )}
 
-      {isFinal && <FinalScoreboard content={content} reduce={reduce} />}
+      {isFinal && <FinalScoreboard content={content} reduce={reduce} sharedMatchupId={sharedScoresMatchupId} />}
 
       <motion.div
         className="ls-to-info"

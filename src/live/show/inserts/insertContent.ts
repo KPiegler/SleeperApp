@@ -30,7 +30,10 @@ export type InsertIcon =
   | 'fumble';
 
 export interface InsertPerson {
+  playerId: string;
   name: string;
+  /** Trikotnummer, wenn der Spieler im Spieltag steht. */
+  number: number | null;
   position: string | null;
   nflTeam: string | null;
   headshotUrl: string | null;
@@ -127,7 +130,9 @@ function findPerson(playerId: string | undefined, context: InsertContext): Inser
       if (starter) {
         const fallbackEspnId = context.players[playerId]?.espn_id;
         return {
+          playerId,
           name: starter.name,
+          number: starter.number,
           position: starter.position,
           nflTeam: starter.nflTeam,
           headshotUrl: starter.headshotUrl ?? espnHeadshotUrl(fallbackEspnId),
@@ -138,7 +143,9 @@ function findPerson(playerId: string | undefined, context: InsertContext): Inser
   const player = context.players[playerId];
   if (!player) return null;
   return {
+    playerId,
     name: `${player.first_name} ${player.last_name}`,
+    number: null,
     position: player.position,
     nflTeam: player.team,
     headshotUrl: espnHeadshotUrl(player.espn_id),
@@ -285,23 +292,4 @@ export function describeInsert(event: LiveEvent, context: InsertContext): Insert
         secondary: tone,
       };
   }
-}
-
-export const EVENT_ICON: Record<LiveEventType, InsertIcon> = {
-  touchdown: 'football',
-  bigPlay: 'bolt',
-  leadChange: 'swap',
-  matchupFinal: 'trophy',
-  matchupDecided: 'lock',
-  winProbSwing: 'gauge',
-  playerMilestone: 'flame',
-  teamMilestone: 'hundred',
-  benchShame: 'chair',
-  exPlayer: 'ghost',
-  seasonRecord: 'crown',
-  playoffRace: 'ladder',
-};
-
-export function eventToneColor(type: LiveEventType): string {
-  return TONE_COLORS[type];
 }

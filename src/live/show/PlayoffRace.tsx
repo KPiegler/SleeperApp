@@ -17,25 +17,11 @@ function SeedDelta({ delta }: { delta: number }) {
   );
 }
 
-/**
- * Live-Tabelle "wenn es jetzt endet". Zeilen tauschen per Layout-Animation die Plätze,
- * die Playoff-Linie sitzt fest nach Platz `playoffTeams`.
- */
-export function PlayoffRace({
-  standings,
-  playoffTeams,
-  variant,
-  showLiveStatus = true,
-}: {
-  standings: ShowStandingRow[];
-  playoffTeams: number;
-  variant: 'panel' | 'spotlight';
-  /** "führt"/"hinten" nur während der Spiele; im Recap ist der Tag vorbei. */
-  showLiveStatus?: boolean;
-}) {
+/** Abschlusstabelle im Recap; die Playoff-Linie sitzt fest nach Platz `playoffTeams`. */
+export function PlayoffRace({ standings, playoffTeams }: { standings: ShowStandingRow[]; playoffTeams: number }) {
   const rows = standings.slice().sort((left, right) => left.seed - right.seed);
   return (
-    <section className={`ls-race is-${variant}`}>
+    <section className="ls-race is-spotlight">
       <header className="ls-race-head">
         <span className="ls-kicker">Wenn es jetzt endet</span>
         <h2 className="ls-race-title">Playoff-Rennen</h2>
@@ -52,11 +38,7 @@ export function PlayoffRace({
               <span className="ls-race-seed">{row.seed}</span>
               <TeamAvatar className="ls-race-avatar" name={row.teamName} imageUrl={row.avatarUrl} accent={fantasyAccent(row.rosterId)} />
               <span className="ls-race-name">{row.teamName}</span>
-              {showLiveStatus && row.winningNow != null ? (
-                <span className={`ls-race-now ${row.winningNow ? 'is-winning' : 'is-trailing'}`}>{row.winningNow ? 'führt' : 'hinten'}</span>
-              ) : (
-                <span />
-              )}
+              <span />
               <span className="ls-race-record">
                 {row.wins}-{row.losses}
                 {row.ties > 0 ? `-${row.ties}` : ''}

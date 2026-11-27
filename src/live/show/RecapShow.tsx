@@ -216,7 +216,7 @@ function SlideBody({ slide, model, players, reduce }: { slide: RecapSlide; model
     case 'biggestSwing':
       return <SwingSlide slide={slide} />;
     case 'playoffPicture':
-      return <PlayoffRace standings={slide.standings} playoffTeams={slide.playoffTeams} variant="spotlight" showLiveStatus={false} />;
+      return <PlayoffRace standings={slide.standings} playoffTeams={slide.playoffTeams} />;
     case 'records':
       return (
         <EventListSlide

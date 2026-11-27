@@ -148,6 +148,7 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
       gameClock: game?.label ?? null,
       headshotUrl: player?.position === 'DEF' ? espnTeamLogoUrl(team) : espnHeadshotUrl(player?.espn_id),
       justScored: previousPoints.has(id) && points > (previousPoints.get(id) ?? 0) + 0.01,
+      number: player?.number ?? null,
     };
   };
 

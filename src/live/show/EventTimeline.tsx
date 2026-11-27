@@ -1,39 +1,32 @@
-import type { CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { LiveEvent } from '../events/types';
 import { formatClock } from './format';
-import { ShowIcon } from './icons';
-import { EVENT_ICON, eventToneColor } from './inserts/insertContent';
+import { IDENTITY_TRANSITION } from './identity';
+import { timelineTitle } from './timelineTitle';
 
+/** Verlauf (sketch-v7 .ev): neue Ereignisse schieben sich oben rein, der Rest rückt per Layout nach unten. */
 export function EventTimeline({ events, maxItems }: { events: LiveEvent[]; maxItems: number }) {
   const visible = events.slice(0, maxItems);
   return (
-    <section className="ls-timeline">
-      <header className="ls-race-head">
-        <span className="ls-kicker">Spieltag</span>
-        <h2 className="ls-race-title">Verlauf</h2>
-      </header>
-      <ol className="ls-timeline-list">
+    <section className="ls-panel ls-timeline">
+      <h2>Verlauf</h2>
+      <p className="ls-panel-sub">Spieltag</p>
+      <ol className="ls-events">
         <AnimatePresence initial={false}>
           {visible.map((event) => (
             <motion.li
               key={event.id}
-              className="ls-timeline-item"
-              style={{ '--tone': eventToneColor(event.type) } as CSSProperties}
-              initial={{ opacity: 0, transform: 'translateY(-12px)' }}
-              animate={{ opacity: 1, transform: 'translateY(0px)' }}
+              layout="position"
+              className="ls-event"
+              initial={{ opacity: 0, y: -16 }}
+              animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+              transition={IDENTITY_TRANSITION}
             >
-              <span className="ls-timeline-icon">
-                <ShowIcon name={EVENT_ICON[event.type]} />
-              </span>
-              <span className="ls-timeline-body">
-                <span className="ls-timeline-headline">
-                  {event.headline}
-                  <time className="ls-timeline-time">{formatClock(event.occurredAt)}</time>
-                </span>
-                <span className="ls-timeline-detail">{event.detail}</span>
+              <time className="ls-event-time">{formatClock(event.occurredAt)}</time>
+              <span className="ls-event-body">
+                <b>{timelineTitle(event)}</b>
+                <span>{event.detail}</span>
               </span>
             </motion.li>
           ))}

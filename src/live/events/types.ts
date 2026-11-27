@@ -13,9 +13,9 @@ export type LiveEventType =
   | 'playoffRace';
 
 /**
- * Darstellungsgröße eines Inserts: `takeover` = Vollbild-Moment (TD, Rekord, Endstand),
- * `lowerThird` = Bauchbinde wie im TV (Führungswechsel, Meilenstein), `cornerBug` = kleines
- * Eck-Insert für Nebenschauplätze (Bank, Siegchance-Swing).
+ * Gewicht eines Inserts: `takeover` = Vollbild-Moment (TD, Rekord, Endstand, Playoffs gesichert);
+ * `lowerThird` (Führungswechsel, Meilenstein) und `cornerBug` (Bank, Siegchance-Swing) erscheinen
+ * beide als großes Panel-Insert und unterscheiden sich nur in Anzeigedauer und Sound.
  */
 export type InsertStyle = 'takeover' | 'lowerThird' | 'cornerBug';
 

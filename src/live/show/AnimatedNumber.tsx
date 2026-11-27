@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { animate, motion, useMotionValue, useReducedMotionConfig, useTransform } from 'motion/react';
+import { IDENTITY_TRANSITION } from './identity';
 
 const formatters = new Map<number, Intl.NumberFormat>();
 
@@ -24,6 +25,7 @@ export function AnimatedNumber({
   delay = 0,
   prefix = '',
   className,
+  layoutId,
 }: {
   value: number;
   decimals?: number;
@@ -33,6 +35,8 @@ export function AnimatedNumber({
   delay?: number;
   prefix?: string;
   className?: string;
+  /** Shared-Layout-ID (siehe identity.tsx). */
+  layoutId?: string;
 }) {
   const reduceMotion = useReducedMotionConfig();
   const motionValue = useMotionValue(from ?? value);
@@ -47,5 +51,9 @@ export function AnimatedNumber({
     return () => controls.stop();
   }, [value, duration, delay, reduceMotion, motionValue]);
 
-  return <motion.span className={className}>{text}</motion.span>;
+  return (
+    <motion.span className={className} layoutId={layoutId} transition={IDENTITY_TRANSITION}>
+      {text}
+    </motion.span>
+  );
 }
