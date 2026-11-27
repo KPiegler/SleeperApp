@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<title>Layout-Guide – Watchparty Live-Show</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root { --bg: #0b1220; --surface: #121a2b; --surface-2: #1a2438; --line: rgb(230 235 245 / 0.08); --text: #e6ebf5; --muted: #98a4bb; --dim: #6c7891; --accent: #6366f1; --live: #f97316; --num: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; padding: 40px; }
+  h1 { font-size: 32px; font-weight: 700; margin: 0 0 4px; }
+  h2 { font-size: 20px; font-weight: 600; margin: 40px 0 16px; color: var(--muted); }
+  p.lead { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; gap: 16px; }
+  .swatches { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .sw { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .sw i { display: block; height: 64px; }
+  .sw div { padding: 12px; font-size: 14px; } .sw b { display: block; font-size: 16px; } .sw span { color: var(--muted); }
+  .type { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 24px; }
+  .type .r { display: grid; grid-template-columns: 260px 1fr; gap: 16px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .type .r:last-child { border-bottom: 0; } .type .r span { color: var(--dim); font-size: 14px; }
+  .num { font-family: var(--num); }
+  .space { display: flex; gap: 16px; align-items: flex-end; }
+  .space div { background: var(--live); opacity: 0.7; border-radius: 2px; }
+  .space span { display: block; font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+  .comp { grid-template-columns: 1fr 1fr; }
+  .box { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 20px; }
+  .box h3 { margin: 0 0 12px; font-size: 14px; color: var(--dim); font-weight: 600; }
+  .live { display: grid; grid-template-columns: 52px 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--surface-2); border-radius: 12px; padding: 8px 12px 8px 8px; margin-bottom: 8px; }
+  .live .ph { width: 52px; height: 52px; border-radius: 50%; background: #2b3650; }
+  .live .no { font-family: var(--num); font-weight: 700; font-size: 38px; color: var(--muted); text-align: center; }
+  .live .nm { font-size: 22px; font-weight: 600; } .live .nm small { font-size: 14px; color: var(--muted); font-weight: 500; margin-left: 6px; }
+  .live .mt { font-size: 15px; color: var(--muted); } .live .mt b { color: var(--live); }
+  .live .pt { text-align: right; font-family: var(--num); font-weight: 700; font-size: 34px; line-height: 1; } .live .pt small { display: block; font-family: inherit; font-size: 13px; color: var(--muted); font-weight: 400; }
+  .live.scored { background: rgb(249 115 22 / 0.2); box-shadow: inset 0 0 0 1px rgb(249 115 22 / 0.6); }
+  .small { display: grid; grid-template-columns: 44px 34px minmax(0, 1fr) auto; gap: 8px; font-size: 18px; line-height: 1.75; color: var(--muted); }
+  .small .ps { font-size: 12px; color: var(--dim); font-weight: 600; } .small .no { font-family: var(--num); font-size: 17px; color: var(--dim); } .small .pt { font-family: var(--num); font-weight: 600; font-size: 21px; }
+  .small.pre { color: var(--dim); } .small.pre .pt { font-family: inherit; font-weight: 400; font-size: 14px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; width: 320px; }
+  .tile.on { background: var(--surface-2); border-color: rgb(230 235 245 / 0.35); }
+  .tile .r { display: flex; align-items: center; gap: 8px; } .tile .av { width: 22px; height: 22px; border-radius: 50%; }
+  .tile .o { font-size: 17px; color: var(--muted); flex: 1; } .tile .s { font-family: var(--num); font-weight: 700; font-size: 32px; color: var(--muted); } .tile .lead .o, .tile .lead .s { color: var(--text); }
+  .tile .bar { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #a3e635 0 57%, #e879f9 57% 100%); margin-top: 4px; }
+  .tile .st { font-size: 13px; color: var(--muted); margin-top: 4px; } .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--live); margin-right: 6px; }
+  .rules li { margin: 6px 0; color: var(--muted); } .rules b { color: var(--text); font-weight: 600; }
+</style>
+</head>
+<body>
+<h1>Layout-Guide · Watchparty Live-Show</h1>
+<p class="lead">Freigegeben 2026-11-27 (Sketch v7). Werte bei 1920×1080, skaliert mit der Bildschirmhöhe. Text-Version: design-system/LAYOUT-GUIDE.md</p>
+
+<h2>Farben</h2>
+<div class="grid swatches">
+  <div class="sw"><i style="background:#0b1220"></i><div><b>--bg</b><span>#0b1220 · Seite</span></div></div>
+  <div class="sw"><i style="background:#121a2b"></i><div><b>--surface</b><span>#121a2b · Panels, Kacheln</span></div></div>
+  <div class="sw"><i style="background:#1a2438"></i><div><b>--surface-2</b><span>#1a2438 · Live-Zeilen, Auswahl</span></div></div>
+  <div class="sw"><i style="background:#e6ebf5"></i><div><b>--text</b><span>#e6ebf5 · Text, Führender</span></div></div>
+  <div class="sw"><i style="background:#98a4bb"></i><div><b>--muted</b><span>#98a4bb · Sekundär</span></div></div>
+  <div class="sw"><i style="background:#6c7891"></i><div><b>--dim</b><span>#6c7891 · Positionen, Kickoff</span></div></div>
+  <div class="sw"><i style="background:#f97316"></i><div><b>--live</b><span>#f97316 · nur Live, Red Zone, Ereignis</span></div></div>
+  <div class="sw"><i style="background:linear-gradient(90deg,#a3e635 0 50%,#e879f9 50%)"></i><div><b>Teamfarbe</b><span>nur Avatar + Siegchance-Balken</span></div></div>
+</div>
+
+<h2>Typo</h2>
+<div class="type">
+  <div class="r"><span>Spotlight-Score · 104 · 700</span><span class="num" style="font-size:104px;font-weight:700;color:var(--text);line-height:1">104,18</span></div>
+  <div class="r"><span>Teamname Spotlight · 40 · 700</span><span class="num" style="font-size:40px;font-weight:700;color:var(--text);text-transform:uppercase">Fünfhauser Falken</span></div>
+  <div class="r"><span>Konferenz-Score · 52 · 700</span><span class="num" style="font-size:52px;font-weight:700;color:var(--text)">88,42</span></div>
+  <div class="r"><span>Rail-Score · 32 · 700</span><span class="num" style="font-size:32px;font-weight:700;color:var(--text)">52,10</span></div>
+  <div class="r"><span>Live-Name · 22 · 600</span><span style="font-size:22px;font-weight:600;color:var(--text)">Travis Kelce</span></div>
+  <div class="r"><span>Kleine Zeile · 18 · 400</span><span style="font-size:18px;color:var(--muted)">D. Prescott</span></div>
+  <div class="r"><span>Meta · 15 · 400</span><span style="font-size:15px;color:var(--muted)">18 Car · 92 Yds · 1 TD · Q3 2:01</span></div>
+  <div class="r"><span>Minimum · 12</span><span style="font-size:12px;color:var(--dim)">QB · RB · WR</span></div>
+</div>
+
+<h2>Abstände (4er-Raster)</h2>
+<div class="space">
+  <div><div style="width:4px;height:4px"></div><span>4</span></div><div><div style="width:8px;height:8px"></div><span>8</span></div><div><div style="width:12px;height:12px"></div><span>12</span></div>
+  <div><div style="width:16px;height:16px"></div><span>16</span></div><div><div style="width:20px;height:20px"></div><span>20</span></div><div><div style="width:24px;height:24px"></div><span>24</span></div><div><div style="width:32px;height:32px"></div><span>32</span></div>
+</div>
+
+<h2>Komponenten</h2>
+<div class="grid comp">
+  <div class="box"><h3>Spieler live (groß) · gerade gepunktet</h3>
+    <div class="live"><div class="ph"></div><span class="no">26</span><div><div class="nm">Jahmyr Gibbs<small>RB · DET</small></div><div class="mt">18 Car · 92 Yds · 1 TD · Q3 2:01</div></div><div class="pt">21,30<small>Proj. 13,1</small></div></div>
+    <div class="live scored"><div class="ph"></div><span class="no">87</span><div><div class="nm">Travis Kelce<small>TE · KC</small></div><div class="mt"><b>Red Zone · 1st &amp; Goal</b> · Q3 4:12</div></div><div class="pt">14,60<small>Proj. 10,0</small></div></div>
+  </div>
+  <div class="box"><h3>Spieler fertig / kommt noch (klein)</h3>
+    <div class="small"><span class="ps">QB</span><span class="no">#4</span><span>D. Prescott</span><span class="pt">25,54</span></div>
+    <div class="small"><span class="ps">WR</span><span class="no">#88</span><span>C. Lamb</span><span class="pt">11,40</span></div>
+    <div class="small pre"><span class="ps">RB</span><span class="no">#23</span><span>C. McCaffrey</span><span class="pt">So 22:25</span></div>
+  </div>
+  <div class="box"><h3>Rail-Kachel · ausgewählt</h3>
+    <div class="tile on"><div class="r lead"><span class="av" style="background:#a3e635"></span><span class="o">KPiegler</span><span class="s">104,18</span></div><div class="r"><span class="av" style="background:#e879f9"></span><span class="o">JPombear</span><span class="s">101,76</span></div><div class="bar"></div><div class="st"><span class="dot"></span>7 live</div></div>
+  </div>
+  <div class="box"><h3>Regeln</h3><ul class="rules">
+    <li><b>Live groß</b>, alles andere eine ruhige Zeile; alle Starter sichtbar</li>
+    <li><b>Orange nur für Live</b>, Red Zone, Ereignis-Grund</li>
+    <li><b>Teamfarbe</b> nur Avatar + Siegchance-Balken</li>
+    <li><b>Keine</b> bunten Positions-Badges, Glows, Seitenstreifen, Pulsieren</li>
+    <li><b>Gewichte</b> max. 700, Zahlen in Barlow Condensed</li>
+  </ul></div>
+</div>
+</body>
+</html>
