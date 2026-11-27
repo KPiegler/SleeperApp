@@ -789,6 +789,9 @@ export function Watchparty() {
             <button type="button" className="btn btn-ghost" onClick={enterFullscreen}>
               ⛶ Vollbild
             </button>
+            <Link to="/live-show" className="btn">
+              🎬 Show starten
+            </Link>
           </div>
         </div>
       )}

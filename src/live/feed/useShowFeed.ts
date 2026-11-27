@@ -124,7 +124,8 @@ export function useShowFeed(): ShowFeedState {
 
   const sim = useMemo(() => {
     if (!recording) return null;
-    const clock = new SimClock(defaultSimStart(recording), { start: recording.start, end: recording.end }, { speed });
+    // Startet pausiert - die Uhr läuft erst mit „Show starten“, sonst verpasst man den Anfang.
+    const clock = new SimClock(defaultSimStart(recording), { start: recording.start, end: recording.end }, { speed, paused: true });
     return createSimFeed(recording, clock, realFeed);
     // restartKey erzeugt bewusst eine frische Uhr am Startpunkt.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -135,11 +136,16 @@ export function useShowFeed(): ShowFeedState {
   }, [sim, speed]);
 
   const restartSim = useCallback(() => setRestartKey((k) => k + 1), []);
+  // Stabile Referenz - Effekte (Polling, Saisondaten, Spieltag-Gedächtnis) hängen davon ab.
+  const simWeek: FeedWeek | null = useMemo(
+    () => (recording ? { season: recording.season, week: recording.displayWeek, seasonType: 'regular' } : null),
+    [recording],
+  );
 
   if (simEnabled) {
     return {
       feed: sim,
-      feedWeek: recording ? { season: recording.season, week: recording.displayWeek, seasonType: 'regular' } : null,
+      feedWeek: simWeek,
       sim,
       loading: !sim && !error,
       error,

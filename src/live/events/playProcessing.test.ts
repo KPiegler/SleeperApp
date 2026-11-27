@@ -36,6 +36,7 @@ describe('processSummaryPlays', () => {
       candidates,
       scoring,
       now: 2_000,
+      sessionStart: 2_000,
     });
     expect(first).toEqual([]);
     expect(baselined.has('g1')).toBe(true);
@@ -55,6 +56,7 @@ describe('processSummaryPlays', () => {
       candidates,
       scoring,
       now: 70_000,
+      sessionStart: 0,
     });
     expect(plays.map((p) => p.id)).toEqual(['g1:2']);
     expect(plays[0]).toMatchObject({ matchedPlayerIds: ['cook'], category: 'TD' });
@@ -70,7 +72,40 @@ describe('processSummaryPlays', () => {
       candidates,
       scoring,
       now: 10 * 60_000,
+      sessionStart: 0,
     });
     expect(plays).toEqual([]);
+  });
+
+  it('counts plays after the session started even on the first fetch (show started before kickoff)', () => {
+    const plays = processSummaryPlays({
+      eventId: 'g1',
+      summary: summary([
+        { id: '1', seq: 1, at: 500, text: 'before the show', yards: 30 },
+        { id: '2', seq: 2, at: 60_000, text: 'J.Cook 40 Yd Rush', type: 'Rushing Touchdown', yards: 40 },
+      ]),
+      seen: new Set(),
+      baselined: new Set(),
+      candidates,
+      scoring,
+      now: 90_000,
+      sessionStart: 1_000,
+    });
+    expect(plays.map((p) => p.id)).toEqual(['g1:2']);
+  });
+
+  it('scales the staleness limit when one poll covers a lot of feed time (fast simulation)', () => {
+    const plays = processSummaryPlays({
+      eventId: 'g1',
+      summary: summary([{ id: '3', seq: 3, at: 0, text: 'J.Cook 40 Yd Rush', type: 'Rushing Touchdown', yards: 40 }]),
+      seen: new Set(),
+      baselined: new Set(['g1']),
+      candidates,
+      scoring,
+      now: 16 * 60_000,
+      sessionStart: 0,
+      pollSpanMs: 20 * 60_000,
+    });
+    expect(plays.map((p) => p.id)).toEqual(['g1:3']);
   });
 });

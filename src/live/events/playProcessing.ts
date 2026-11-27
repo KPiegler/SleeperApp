@@ -6,9 +6,11 @@ import type { BigPlay } from '../../lib/bigPlays';
 export const STALE_PLAY_MS = 3 * 60 * 1000;
 
 /**
- * Neue, nennenswerte Plays eines Spiels seit dem letzten Abruf. Der erste Abruf je Spiel ist die
- * Basislinie (alles davor gilt als gesehen), danach zählen nur neue Plays - und nur, wenn sie
- * nicht zu alt sind. Mutiert `seen`/`baselined` bewusst, damit der Aufrufer sie persistieren kann.
+ * Neue, nennenswerte Plays eines Spiels seit dem letzten Abruf. Beim ersten Abruf je Spiel gelten
+ * Plays von VOR dem Start der Sitzung als gesehen (z.B. nach Reload mitten im Spiel), spätere
+ * zählen. Zu alte Plays lösen nichts aus; das Limit wächst mit der Feed-Zeit, die ein Poll
+ * abdeckt (schnelle Simulation). Mutiert `seen`/`baselined` bewusst, damit der Aufrufer sie
+ * persistieren kann.
  */
 export function processSummaryPlays({
   eventId,
@@ -18,7 +20,8 @@ export function processSummaryPlays({
   candidates,
   scoring,
   now,
-  staleMs = STALE_PLAY_MS,
+  sessionStart,
+  pollSpanMs = 0,
 }: {
   eventId: string;
   summary: EspnSummary;
@@ -27,24 +30,26 @@ export function processSummaryPlays({
   candidates: Array<{ id: string; firstName: string; lastName: string }>;
   scoring: Record<string, number>;
   now: number;
-  staleMs?: number;
+  /** Feed-Zeit, ab der Plays als "live erlebt" gelten (Start der Show bzw. nach Reset/Zeitsprung). */
+  sessionStart: number;
+  /** Feed-Zeit, die ein Poll-Intervall abdeckt (Echtzeit-Intervall × Simulationstempo). */
+  pollSpanMs?: number;
 }): BigPlay[] {
+  const staleMs = Math.max(STALE_PLAY_MS, 2 * pollSpanMs);
   const wallclockById = new Map<string, number>();
   for (const play of [...(summary.drives?.previous?.flatMap((d) => d.plays) ?? []), ...(summary.drives?.current?.plays ?? [])]) {
     if (play.wallclock) wallclockById.set(`${eventId}:${play.id}`, Date.parse(play.wallclock));
   }
 
+  const isFirstFetch = !baselined.has(eventId);
+  baselined.add(eventId);
   const newPlays = extractBigPlays(eventId, summary).filter((p) => !seen.has(p.id));
   for (const play of newPlays) seen.add(play.id);
-
-  if (!baselined.has(eventId)) {
-    baselined.add(eventId);
-    return [];
-  }
 
   return newPlays
     .filter((play) => {
       const at = wallclockById.get(play.id);
+      if (isFirstFetch && (at === undefined || at < sessionStart)) return false;
       return at === undefined || now - at <= staleMs;
     })
     .map((play) => {

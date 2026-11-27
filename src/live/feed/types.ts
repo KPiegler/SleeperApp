@@ -16,6 +16,8 @@ export interface LiveFeed {
   kind: 'live' | 'sim';
   /** Aktuelle Zeit der Datenquelle in ms (Simulation: virtuelle Uhr). */
   now(): number;
+  /** Wie viel Feed-Zeit pro Echtzeit vergeht (live 1, Simulation = Tempo). */
+  timeScale(): number;
   /** Abfrage-Intervalle in Echtzeit-ms. */
   pollIntervals: { sleeperMs: number; espnMs: number };
   getMatchups(leagueId: string, week: number): Promise<SleeperMatchup[]>;

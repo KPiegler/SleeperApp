@@ -13,6 +13,8 @@ import { PlayerHistory } from './pages/PlayerHistory';
 import { Draft } from './pages/Draft';
 import { Awards } from './pages/Awards';
 import { LeagueSearch } from './pages/LeagueSearch';
+import { LiveShowPage } from './pages/LiveShowPage';
+import { WatchpartySettings } from './pages/WatchpartySettings';
 
 function AppShell() {
   const { loading, error, reload, selectedLeagueId } = useLeagueData();
@@ -44,6 +46,8 @@ function AppShell() {
             <Route path="/" element={<Standings />} />
             <Route path="/spielplan" element={<Schedule />} />
             <Route path="/live-ticker" element={<Watchparty />} />
+            <Route path="/live-show" element={<LiveShowPage />} />
+            <Route path="/live-show/einstellungen" element={<WatchpartySettings />} />
             <Route path="/teilnehmer" element={<Participants />} />
             <Route path="/top-spieler" element={<TopPlayers />} />
             <Route path="/fun-facts" element={<FunFacts />} />

@@ -45,6 +45,8 @@ export interface LiveShowController {
   reset(): void;
   /** Alle bisher erkannten Ereignisse (neueste zuerst), z.B. für den Alert-Report. */
   history: LiveEvent[];
+  /** Spieler-Metadaten inkl. nachgeladener (z.B. Spieler vergangener Wochen in der Simulation). */
+  players: Record<string, PlayerLite>;
 }
 
 const settingsAdapter = {
@@ -85,6 +87,8 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
   const inFlightRef = useRef(new Set<string>());
   const lastPersistRef = useRef(0);
   const currentSnapshotRef = useRef<LiveSnapshot | null>(null);
+  /** Feed-Zeit, ab der Plays als live erlebt gelten - vorher Geschehenes löst keine Alerts aus. */
+  const sessionStartRef = useRef(feed.now());
 
   const gameDayKey: GameDayKey | null = useMemo(
     () => (league && feedWeek ? { source: feed.kind, leagueId: league.league_id, season: feedWeek.season, week: feedWeek.week } : null),
@@ -99,6 +103,7 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     baselinedRef.current = new Set();
     settledRef.current = new Set();
     currentSnapshotRef.current = null;
+    sessionStartRef.current = feed.now();
     setSnapshotPair({ current: null, previous: null });
     if (!gameDayKey) return;
     const restored = loadGameDay(gameDayKey);
@@ -109,6 +114,8 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
       queueRef.current.restoreHistory(restored.history);
     }
     setHistory(queueRef.current.history());
+    // feed.now() nur als Startzeitpunkt beim Wechsel des Spieltags.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameDayKey]);
 
   const persist = useCallback(
@@ -281,6 +288,8 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
               candidates,
               scoring: latest.current.league.scoring_settings,
               now: feed.now(),
+              sessionStart: sessionStartRef.current,
+              pollSpanMs: feed.pollIntervals.espnMs * feed.timeScale(),
             });
             const context = buildContext();
             if (context) enqueue(detectPlayEvents(plays, startingIds, context, engineRef.current));
@@ -374,8 +383,9 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     setActiveInsert(null);
     setHistory([]);
     currentSnapshotRef.current = null;
+    sessionStartRef.current = feed.now();
     setSnapshotPair({ current: null, previous: null });
-  }, [gameDayKey]);
+  }, [gameDayKey, feed]);
 
   useEffect(() => {
     const onUnload = () => persist(true);
@@ -423,5 +433,6 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     preview,
     reset,
     history,
+    players,
   };
 }

@@ -170,6 +170,10 @@ export function createSimFeed(recording: GameDayRecording, clock: SimClock, fall
     recording,
     clock,
     now: () => clock.now(),
+    timeScale: () => {
+      const state = clock.getState();
+      return state.paused ? 0 : state.speed;
+    },
     pollIntervals: { sleeperMs: SIM_POLL_INTERVAL_MS, espnMs: SIM_POLL_INTERVAL_MS },
     getMatchups: (leagueId, week) =>
       week === recording.displayWeek ? ifReachable('sleeperOffline', matchupsAt) : fallback.getMatchups(leagueId, week),

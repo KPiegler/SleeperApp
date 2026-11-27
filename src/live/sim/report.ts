@@ -94,10 +94,18 @@ export async function runAlertReport({
         .filter((id) => eventTeams.includes(players[id]?.team ?? ''))
         .map((id) => ({ id, firstName: players[id]?.first_name ?? '', lastName: players[id]?.last_name ?? '' }));
       if (candidates.length === 0) continue;
-      // Vor dem ersten Poll gab es noch keinen Spielstand - Basislinie leer, damit ab Anpfiff alles zählt.
-      if (!baselined.has(event.id)) baselined.add(event.id);
       const summary = await feed.getSummary(event.id);
-      const plays = processSummaryPlays({ eventId: event.id, summary, seen, baselined, candidates, scoring: league.scoring_settings, now: clock.now() });
+      const plays = processSummaryPlays({
+        eventId: event.id,
+        summary,
+        seen,
+        baselined,
+        candidates,
+        scoring: league.scoring_settings,
+        now: clock.now(),
+        sessionStart: from,
+        pollSpanMs: stepMs,
+      });
       events.push(...detectPlayEvents(plays, startingIds, ctx, engine));
     }
 
