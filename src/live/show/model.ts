@@ -1,0 +1,122 @@
+import type { LiveEvent } from '../events/types';
+
+export type PlayerGameStatus = 'pre' | 'live' | 'done' | 'bye';
+
+export interface ShowPlayer {
+  playerId: string;
+  name: string;
+  /** Kurzform für enge Layouts, z.B. "T. Kelce". */
+  shortName: string;
+  position: string | null;
+  /** Sleeper-Kürzel des NFL-Teams. */
+  nflTeam: string | null;
+  points: number;
+  projection: number | null;
+  status: PlayerGameStatus;
+  /** Down & Distance, wenn das NFL-Team gerade in der Red Zone ist, sonst null. */
+  redZone: string | null;
+  /** Kompakte Live-Statlinie, z.B. "6 Rec · 84 Yds · 1 TD". */
+  statLine: string | null;
+  /** Spielstand-Kontext, z.B. "Q3 4:12" oder "So 19:00". */
+  gameClock: string | null;
+  headshotUrl: string | null;
+  /** Gerade gepunktet - für ein kurzes Highlight im Spotlight. */
+  justScored: boolean;
+}
+
+export interface ShowSide {
+  rosterId: number;
+  teamName: string;
+  ownerName: string;
+  avatarUrl: string | null;
+  points: number;
+  projected: number;
+  /** 0..1, null wenn kein Gegner (Spielfrei). */
+  winProbability: number | null;
+  playersLeft: { pre: number; live: number; done: number };
+  starters: ShowPlayer[];
+  record: string;
+  /** Platz in der Live-Tabelle "wenn es jetzt endet". */
+  liveSeed: number | null;
+}
+
+export interface ShowLeverage {
+  playerId: string;
+  name: string;
+  rosterId: number;
+  /** Siegchance des Teams, wenn der Spieler seine Projektion übertrifft bzw. verfehlt. */
+  highPct: number;
+  lowPct: number;
+  threshold: number;
+}
+
+export interface ShowMatchup {
+  matchupId: number;
+  sides: [ShowSide, ShowSide | null];
+  /** 0 = Blowout, 1 = völlig offen (aus Siegchance). */
+  closeness: number;
+  livePlayers: number;
+  finished: boolean;
+  leverage: ShowLeverage | null;
+}
+
+export interface ShowGame {
+  eventId: string;
+  home: { abbr: string; score: number };
+  away: { abbr: string; score: number };
+  state: 'pre' | 'in' | 'post';
+  /** "Q3 4:12", "Final", "So 19:00". */
+  label: string;
+  possession: string | null;
+  redZone: boolean;
+  downDistance: string | null;
+  broadcast: string | null;
+  /** Anzahl Liga-Starter in diesem Spiel. */
+  leagueStarters: number;
+}
+
+export interface ShowStandingRow {
+  rosterId: number;
+  teamName: string;
+  avatarUrl: string | null;
+  wins: number;
+  losses: number;
+  ties: number;
+  pointsFor: number;
+  seed: number;
+  /** Veränderung gegenüber der Tabelle vor dem Spieltag (positiv = aufgestiegen). */
+  seedDelta: number;
+  inPlayoffs: boolean;
+  /** Aktuelles Matchup läuft für dieses Team gerade auf Sieg. */
+  winningNow: boolean | null;
+}
+
+export interface ShowDataStatus {
+  source: 'live' | 'sim';
+  lastUpdated: number | null;
+  stale: boolean;
+  /** Zeit laut Datenquelle (Simulation: virtuelle Uhr). */
+  now: number;
+}
+
+export interface ShowModel {
+  leagueName: string;
+  leagueAvatarUrl: string | null;
+  season: string;
+  week: number;
+  matchups: ShowMatchup[];
+  games: ShowGame[];
+  standings: ShowStandingRow[];
+  playoffTeams: number;
+  /** Neueste zuerst, für die Event-Timeline. */
+  recentEvents: LiveEvent[];
+  status: ShowDataStatus;
+  /** Alle Spiele beendet - Recap kann laufen. */
+  dayFinished: boolean;
+}
+
+/** Vom Owner hochgeladene Medien je Fantasy-Team (Object-URLs). */
+export interface OwnerMedia {
+  imageUrl: string | null;
+  soundUrl: string | null;
+}
