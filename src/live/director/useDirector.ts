@@ -57,19 +57,38 @@ export function useDirector(
     [players],
   );
 
+  // Nur bei echter Änderung veröffentlichen - sonst rendert die ganze Show jede Sekunde neu.
+  const publishedKeyRef = useRef('');
   const publish = useCallback(() => {
     const current = modelRef.current;
     if (!current) return;
-    setDirector(toDirectorState(internalRef.current, toDirectorMatchups(current), Date.now()));
+    const next = toDirectorState(internalRef.current, toDirectorMatchups(current), Date.now());
+    const key = JSON.stringify(next);
+    if (key === publishedKeyRef.current) return;
+    publishedKeyRef.current = key;
+    setDirector(next);
   }, []);
 
   // Neue Ereignisse (History: neueste zuerst) einmalig als Signale einspeisen - im Effect, nicht im Render.
+  // Beim ersten Durchlauf und nach einem Reset (History schrumpft) ist die vorhandene History die
+  // Basislinie: nach Reload/Zeitsprung sollen alte Ereignisse keine Hitze und keine Zwischenschaltung auslösen.
+  const baselinedRef = useRef(false);
+  const previousHistoryLengthRef = useRef(0);
   useEffect(() => {
     if (!model) return;
     const now = Date.now();
+    const isReset = history.length < previousHistoryLengthRef.current;
+    previousHistoryLengthRef.current = history.length;
+    if (!baselinedRef.current || isReset) {
+      baselinedRef.current = true;
+      seenEventsRef.current = new Set(history.map((event) => event.id));
+      internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals: [], config: readConfig() });
+      publish();
+      return;
+    }
     const fresh = history.filter((event) => !seenEventsRef.current.has(event.id));
     for (const event of fresh) seenEventsRef.current.add(event.id);
-    const signals = fresh.map((event) => eventToSignal(event, now, playerName)).filter((s): s is NonNullable<typeof s> => s !== null);
+    const signals = fresh.map((event) => eventToSignal(event, now, playerName)).filter((signal): signal is NonNullable<typeof signal> => signal !== null);
     internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals, config: readConfig() });
     publish();
   }, [model, history, playerName, publish]);

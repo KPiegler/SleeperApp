@@ -14,7 +14,8 @@ Owner-approved 2026-11-27 (sketch v7). Binding for all show UI (`src/live/show/*
 | Takeover inserts | full screen: touchdown, final, season record, playoffs clinched |
 | Panel inserts | ≈ 35 % screen height, centred or bottom: lead change, milestones, big play, ex-player, decided, win-prob swing, bench check, team milestone, playoff in/out |
 Mode indicator (Auto / Spotlight / Konferenz, pin) sits quietly in the rail's brand cell. Keyboard: A/S/K mode, ←/→ and 1–5 matchup, P pin, F fullscreen, M mute, E settings, Space sim pause, ? help (`src/live/director/shortcuts.ts`).
-Takeover inserts keep their broadcast styling (weights up to 900, uppercase kickers): owner-approved exception.
+Takeover inserts, intro and recap keep their broadcast styling (weights up to 900, uppercase kickers, animations bounded to their timed phase): owner-approved exception. Panel inserts follow the base rules (no side colour column).
+Live rows keep a stable order by roster slot (no re-sorting by points).
 
 ## Colour
 | Token | Value | Use |
@@ -27,7 +28,7 @@ Takeover inserts keep their broadcast styling (weights up to 900, uppercase kick
 | `--muted` | #98a4bb | secondary text, trailer score, small-line points |
 | `--dim` | #6c7891 | position labels, kickoff, meta |
 | `--accent` | #6366f1 | brand logo only |
-| `--live` | #f97316 | live dot, live counts, red zone text, reason line, scored row tint `rgb(249 115 22 / .2)` + 1px `rgb(249 115 22 / .6)` ring |
+| `--live` | #f97316 | live dot, red zone text, "N live" count in the spotlight header, scored row tint `rgb(249 115 22 / .2)` + 1px `rgb(249 115 22 / .6)` ring. Reason lines are muted text with an orange dot |
 | positive / negative | #4ade80 / #f87171 | playoff ▲/▼, leverage high % |
 | team colour | per fantasy team (palette, owner-overridable) | avatars, win bar halves, mini bar in tiles. Nowhere else |
 Forbidden: coloured position badges, tinted side washes, gradients on surfaces, glows, gradient text, side-stripe borders.
@@ -49,7 +50,10 @@ Families: system UI stack (`'Segoe UI', system-ui, -apple-system, sans-serif`) f
 | panel title | 22 | 600 | text |
 | body / list text | 17 | 400 | text / muted |
 | labels, meta | 14–15 | 400–600 | muted / dim |
-| minimum anywhere | 12 | | |
+| minimum: information (names, points, times, reasons, stat lines) | 18 | | |
+| minimum: meta and labels (position, seed arrows, sub-labels) | 15 | | |
+| absolute minimum | 14 | | |
+Reason: 1080 units ×0.667 on a 720p projector; 18 units ≈ 12 px. When space is tight, drop columns (#number, team name, position) or use two columns before shrinking text.
 Weights max 700. Uppercase only for spotlight team names and inside inserts. No letter-spaced uppercase labels.
 
 ## Spacing (4px grid)

@@ -89,26 +89,28 @@ function eventHeat(state: DirectorInternal, matchupId: number, now: number): num
 }
 
 function candidatesOf(matchups: DirectorMatchup[]): DirectorMatchup[] {
-  const open = matchups.filter((m) => !m.finished);
-  const live = open.filter((m) => m.livePlayers > 0);
+  const open = matchups.filter((candidate) => !candidate.finished);
+  const live = open.filter((candidate) => candidate.livePlayers > 0);
   return live.length > 0 ? live : open;
 }
 
-function score(state: DirectorInternal, m: DirectorMatchup, now: number, candidateCount: number): number {
-  let heat = eventHeat(state, m.matchupId, now) + m.closeness * 30 + Math.min(m.livePlayers, 6) * 3;
+function score(state: DirectorInternal, candidate: DirectorMatchup, now: number, candidateCount: number): number {
+  let heat = eventHeat(state, candidate.matchupId, now) + candidate.closeness * 30 + Math.min(candidate.livePlayers, 6) * 3;
   const totalAirtime = Object.values(state.airtime).reduce((sum, value) => sum + value, 0);
-  if (totalAirtime > 0 && candidateCount > 0 && (state.airtime[m.matchupId] ?? 0) / totalAirtime > 1 / candidateCount) {
+  if (totalAirtime > 0 && candidateCount > 0 && (state.airtime[candidate.matchupId] ?? 0) / totalAirtime > 1 / candidateCount) {
     heat *= OVERAIR_FACTOR;
   }
-  if (m.matchupId !== state.matchupId || state.view !== 'spotlight') {
-    heat += (now - (state.lastOnAir[m.matchupId] ?? state.startedAt)) * WAITING_BONUS_PER_MS;
+  if (candidate.matchupId !== state.matchupId || state.view !== 'spotlight') {
+    heat += (now - (state.lastOnAir[candidate.matchupId] ?? state.startedAt)) * WAITING_BONUS_PER_MS;
   }
   return heat;
 }
 
 function ranked(state: DirectorInternal, matchups: DirectorMatchup[], now: number): DirectorMatchup[] {
   const candidates = candidatesOf(matchups);
-  return [...candidates].sort((a, b) => score(state, b, now, candidates.length) - score(state, a, now, candidates.length) || a.matchupId - b.matchupId);
+  return [...candidates].sort(
+    (first, second) => score(state, second, now, candidates.length) - score(state, first, now, candidates.length) || first.matchupId - second.matchupId,
+  );
 }
 
 function goSpotlight(state: DirectorInternal, matchupId: number, now: number): DirectorInternal {
@@ -145,11 +147,11 @@ export function tickDirector(
   { now, matchups, signals, config }: { now: number; matchups: DirectorMatchup[]; signals: DirectorSignal[]; config: DirectorConfig },
 ): DirectorInternal {
   let state = accumulateAirtime(previous, now);
-  state = { ...state, signals: [...state.signals, ...signals].filter((s) => now - s.at <= SIGNAL_LIFETIME_MS) };
+  state = { ...state, signals: [...state.signals, ...signals].filter((signal) => now - signal.at <= SIGNAL_LIFETIME_MS) };
   if (state.pinnedUntil !== null && state.pinnedUntil <= now) state = { ...state, pinnedUntil: null };
 
   const order = ranked(state, matchups, now);
-  const ids = new Set(order.map((m) => m.matchupId));
+  const ids = new Set(order.map((candidate) => candidate.matchupId));
 
   if (state.mode === 'conference') return state.view === 'conference' ? state : { ...state, view: 'conference', viewSince: now };
   if (state.mode === 'spotlight') {
@@ -161,7 +163,9 @@ export function tickDirector(
 
   if (state.view === 'conference') {
     if (now - state.viewSince < config.conferenceMs) return state;
-    return goSpotlight(state, order[0].matchupId, now);
+    // Angekündigtes (bzw. angepinntes) Matchup kommt nach der Konferenz dran, sofern noch offen.
+    const announced = state.matchupId !== null && ids.has(state.matchupId) ? state.matchupId : order[0].matchupId;
+    return goSpotlight(state, announced, now);
   }
 
   if (state.matchupId === null) return goSpotlight(state, order[0].matchupId, now);
@@ -169,20 +173,20 @@ export function tickDirector(
   if (state.pinnedUntil !== null) return state;
 
   const cutIn = [...signals]
-    .filter((s) => s.weight >= CUT_IN_WEIGHT && s.matchupId !== state.matchupId && ids.has(s.matchupId))
-    .sort((a, b) => b.weight - a.weight || b.at - a.at)[0];
+    .filter((signal) => signal.weight >= CUT_IN_WEIGHT && signal.matchupId !== state.matchupId && ids.has(signal.matchupId))
+    .sort((first, second) => second.weight - first.weight || second.at - first.at)[0];
   if (cutIn && (state.lastCutIn === null || now - state.lastCutIn >= config.cutInCooldownMs)) {
     return { ...switchTo(state, cutIn.matchupId, now, config), lastCutIn: now };
   }
 
-  const busy = new Set(state.signals.filter((s) => now - s.at <= BUSY_WINDOW_MS).map((s) => s.matchupId));
+  const busy = new Set(state.signals.filter((signal) => now - signal.at <= BUSY_WINDOW_MS).map((signal) => signal.matchupId));
   const dwell = now - state.viewSince;
   if (busy.size >= BUSY_MATCHUPS && dwell >= config.minDwellMs) {
     return { ...state, view: 'conference', viewSince: now, switchesSinceConference: 0 };
   }
 
-  const current = order.find((m) => m.matchupId === state.matchupId);
-  const bestOther = order.find((m) => m.matchupId !== state.matchupId);
+  const current = order.find((candidate) => candidate.matchupId === state.matchupId);
+  const bestOther = order.find((candidate) => candidate.matchupId !== state.matchupId);
   if (!current || !bestOther) return state;
   if (dwell >= config.maxDwellMs) return switchTo(state, bestOther.matchupId, now, config);
   if (dwell >= config.minDwellMs) {
@@ -201,14 +205,15 @@ export function applyCommand(
   matchups: DirectorMatchup[],
   config: DirectorConfig,
 ): DirectorInternal {
-  const all = [...matchups].sort((a, b) => a.matchupId - b.matchupId);
+  // Reihenfolge wie auf dem Screen (Modell-Reihenfolge), damit Taste 1–5 die sichtbare Kachel trifft.
+  const all = matchups;
   const focus = (matchupId: number): DirectorInternal => {
     if (state.mode === 'auto') return { ...goSpotlight(state, matchupId, now), pinnedUntil: now + config.pinMs };
     return { ...goSpotlight(state, matchupId, now), mode: 'spotlight' };
   };
   const step = (direction: 1 | -1): DirectorInternal => {
     if (all.length === 0) return state;
-    const index = all.findIndex((m) => m.matchupId === state.matchupId);
+    const index = all.findIndex((candidate) => candidate.matchupId === state.matchupId);
     const next = all[(index + direction + all.length) % all.length] ?? all[0];
     return focus(next.matchupId);
   };
@@ -238,36 +243,43 @@ export function applyCommand(
   }
 }
 
+/** Minutengenau statt sekundengenau - sonst tickt der Text ständig und unruhig. */
 function formatAgo(ms: number): string {
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  return seconds < 60 ? `vor ${seconds} s` : `vor ${Math.round(seconds / 60)} min`;
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  return minutes < 1 ? 'gerade eben' : `vor ${minutes} min`;
 }
 
-function reasonFor(state: DirectorInternal, m: DirectorMatchup, now: number): string {
-  if (m.finished) return 'Final';
+function reasonFor(state: DirectorInternal, matchup: DirectorMatchup, now: number): string {
+  if (matchup.finished) return 'Final';
   const latest = state.signals
-    .filter((s) => s.matchupId === m.matchupId && now - s.at <= SIGNAL_LIFETIME_MS)
-    .sort((a, b) => b.at - a.at)[0];
+    .filter((signal) => signal.matchupId === matchup.matchupId && now - signal.at <= SIGNAL_LIFETIME_MS)
+    .sort((first, second) => second.at - first.at)[0];
   if (latest) return `${latest.label} · ${formatAgo(now - latest.at)}`;
-  if (m.closeness >= CLOSE_GAME && m.livePlayers > 0) {
-    return `Knapp · ${m.margin.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Pkt.`;
+  if (matchup.closeness >= CLOSE_GAME && matchup.livePlayers > 0) {
+    return `Knapp · ${matchup.margin.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Pkt.`;
   }
-  if (m.livePlayers > 0) return `${m.livePlayers} live`;
+  if (matchup.livePlayers > 0) return `${matchup.livePlayers} live`;
   return '';
+}
+
+function upNextFor(state: DirectorInternal, matchups: DirectorMatchup[], now: number): number[] {
+  const others = ranked(state, matchups, now)
+    .map((candidate) => candidate.matchupId)
+    .filter((matchupId) => matchupId !== state.matchupId);
+  // Während der Konferenz ist das angekündigte Matchup als nächstes dran.
+  if (state.view === 'conference' && state.matchupId !== null) return [state.matchupId, ...others].slice(0, 3);
+  return others.slice(0, 3);
 }
 
 export function toDirectorState(state: DirectorInternal, matchups: DirectorMatchup[], now: number): DirectorState {
   const reasonByMatchup: Record<number, string> = {};
-  for (const m of matchups) reasonByMatchup[m.matchupId] = reasonFor(state, m, now);
+  for (const matchup of matchups) reasonByMatchup[matchup.matchupId] = reasonFor(state, matchup, now);
   return {
     mode: state.mode,
     view: state.view,
     matchupId: state.matchupId,
     reasonByMatchup,
-    upNext: ranked(state, matchups, now)
-      .map((m) => m.matchupId)
-      .filter((id) => id !== state.matchupId)
-      .slice(0, 3),
+    upNext: upNextFor(state, matchups, now),
     pinnedUntil: state.pinnedUntil,
   };
 }

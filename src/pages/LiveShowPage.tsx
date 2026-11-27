@@ -74,12 +74,14 @@ export function LiveShowPage() {
   useEffect(() => {
     if (!started) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // Gedrückt gehaltene Taste nicht wiederholen (sonst flackert Pin bzw. Matchup-Wechsel).
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
       const action = actionForKey(event.key);
       if (!action) return;
       if (settingsOpen && action.type !== 'close') return;
+      if (helpOpen && action.type !== 'close' && action.type !== 'help') return;
       event.preventDefault();
       switch (action.type) {
         case 'director':
@@ -109,7 +111,7 @@ export function LiveShowPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [started, settingsOpen, command, sim]);
+  }, [started, settingsOpen, helpOpen, command, sim]);
 
   const exit = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
