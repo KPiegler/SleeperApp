@@ -44,11 +44,14 @@ export interface EngineState {
   flips: Record<number, number>;
   winProbHistory: Record<number, Array<{ t: number; p: number }>>;
   swingCooldownUntil: Record<number, number>;
-  seeds: Record<number, number>;
+  /** Zuletzt angesagter Playoff-Status je Team (true = drin). */
+  raceStatus: Record<number, boolean>;
+  /** Noch nicht angesagte Statuswechsel - erst wenn sie lange genug halten. */
+  racePending: Record<number, { inPlayoffs: boolean; since: number }>;
 }
 
 export function createEngineState(): EngineState {
-  return { fired: new Set(), flips: {}, winProbHistory: {}, swingCooldownUntil: {}, seeds: {} };
+  return { fired: new Set(), flips: {}, winProbHistory: {}, swingCooldownUntil: {}, raceStatus: {}, racePending: {} };
 }
 
 const PRIORITY = {
@@ -67,6 +70,8 @@ const PRIORITY = {
 } as const;
 
 const SWING_WINDOW_MS = 15 * 60 * 1000;
+/** Ein Playoff-Platzwechsel muss so lange halten, bevor er angesagt wird (kein Hin-und-Her). */
+const RACE_HOLD_MS = 15 * 60 * 1000;
 const SWING_COOLDOWN_MS = 10 * 60 * 1000;
 const DECIDED_SIGMAS = 2;
 
@@ -360,17 +365,14 @@ function detectRecords(prevSide: SnapshotSide | undefined, side: SnapshotSide, m
   return events;
 }
 
-function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: EngineState, emit: boolean): LiveEvent[] {
+function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: EngineState): LiveEvent[] {
   if (ctx.baseStandings.length === 0) return [];
   const standings = computeLiveStandings(ctx.baseStandings, next);
-  const previousSeeds = state.seeds;
-  state.seeds = Object.fromEntries(standings.map((row) => [row.rosterId, row.seed]));
-  if (!emit) return [];
-
-  const events: LiveEvent[] = [];
   const dayFinished = next.matchups.every((m) => m.sides.every((s) => !s || s.finished));
+  const entering: LiveEvent[] = [];
+  const leaving: LiveEvent[] = [];
+
   for (const row of standings) {
-    const before = previousSeeds[row.rosterId];
     const inNow = row.seed <= ctx.playoffTeams;
     const base = {
       priority: PRIORITY.playoffRace,
@@ -380,7 +382,7 @@ function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: Engi
       seed: row.seed,
     };
     if (dayFinished && ctx.isFinalRegularWeek && inNow && once(state, `clinched:${row.rosterId}`)) {
-      events.push({
+      entering.push({
         ...base,
         id: `clinched:${row.rosterId}`,
         type: 'playoffRace',
@@ -391,25 +393,39 @@ function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: Engi
       });
       continue;
     }
-    if (before === undefined) continue;
-    const inBefore = before <= ctx.playoffTeams;
-    if (inBefore === inNow) continue;
-    const change = inNow ? 'in' : 'out';
-    const bucket = Math.floor(next.at / (10 * 60 * 1000));
-    if (!once(state, `race:${row.rosterId}:${change}:${bucket}`)) continue;
-    events.push({
+
+    const announced = state.raceStatus[row.rosterId];
+    if (announced === undefined) {
+      state.raceStatus[row.rosterId] = inNow;
+      continue;
+    }
+    if (announced === inNow) {
+      delete state.racePending[row.rosterId];
+      continue;
+    }
+    const pending = state.racePending[row.rosterId];
+    if (!pending || pending.inPlayoffs !== inNow) {
+      state.racePending[row.rosterId] = { inPlayoffs: inNow, since: next.at };
+      continue;
+    }
+    if (next.at - pending.since < RACE_HOLD_MS) continue;
+
+    state.raceStatus[row.rosterId] = inNow;
+    delete state.racePending[row.rosterId];
+    const event: LiveEvent = {
       ...base,
-      id: `race:${row.rosterId}:${change}:${next.at}`,
+      id: `race:${row.rosterId}:${inNow ? 'in' : 'out'}:${next.at}`,
       type: 'playoffRace',
       style: 'lowerThird',
-      change,
+      change: inNow ? 'in' : 'out',
       headline: inNow ? '↗ PLAYOFF-PLATZ' : '↘ PLAYOFF-RENNEN',
       detail: inNow
         ? `${ctx.teamName(row.rosterId)} springt auf Platz ${row.seed} – Stand jetzt in den Playoffs`
         : `${ctx.teamName(row.rosterId)} rutscht auf Platz ${row.seed} – noch ist alles drin`,
-    });
+    };
+    (inNow ? entering : leaving).push(event);
   }
-  return events.sort((a, b) => (a.type === 'playoffRace' && a.change === 'in' ? -1 : 0) - (b.type === 'playoffRace' && b.change === 'in' ? -1 : 0));
+  return [...entering, ...leaving];
 }
 
 /** Vergleicht zwei Snapshots und liefert alle neuen Fantasy-Ereignisse (je Feature schaltbar). */
@@ -434,7 +450,7 @@ export function detectSnapshotEvents(prev: LiveSnapshot | null, next: LiveSnapsh
     });
   }
 
-  if (enabled('playoffRace')) events.push(...detectPlayoffRace(next, ctx, state, prev !== null));
+  if (enabled('playoffRace')) events.push(...detectPlayoffRace(next, ctx, state));
   return events;
 }
 
@@ -445,7 +461,7 @@ const BIG_PLAY_LABEL: Record<'INT' | 'FUMBLE_LOST' | 'LONG_PLAY', string> = {
 };
 
 /** Neue Plays aus dem Play-by-Play → Touchdown-, Big-Play- und Ex-Spieler-Ereignisse (nur für Starter). */
-export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string>, ctx: DetectorContext): LiveEvent[] {
+export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string>, ctx: DetectorContext, state: EngineState): LiveEvent[] {
   const events: LiveEvent[] = [];
   const at = ctx.now();
   const minYards = ctx.settings.getParam<number>('bigPlay', 'minYards') ?? 20;
@@ -502,7 +518,7 @@ export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string
 
     const former = ctx.formerOwners.get(hero);
     const storyWorthy = play.category === 'TD' || (play.category === 'LONG_PLAY' && (play.statYardage ?? 0) >= minYards);
-    if (former && former.rosterId !== rosterId && storyWorthy && ctx.settings.isEnabled('exPlayer')) {
+    if (former && former.rosterId !== rosterId && storyWorthy && ctx.settings.isEnabled('exPlayer') && once(state, `ex:${hero}`)) {
       events.push({
         ...shared,
         id: `ex:${play.id}`,

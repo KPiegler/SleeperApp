@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractBigPlays } from './bigPlays';
+import { estimatePlayPoints, extractBigPlays } from './bigPlays';
 import type { EspnPlay, EspnSummary } from '../api/espn';
 
 function play(id: string, sequence: number, typeText: string, text: string, statYardage = 0): EspnPlay {
@@ -29,5 +29,46 @@ describe('extractBigPlays', () => {
       },
     };
     expect(extractBigPlays('g1', summary).map((p) => p.id)).toEqual(['g1:9']);
+  });
+
+  it('keeps the scoring-play wording for touchdowns (needed to credit passer and receiver)', () => {
+    // Echte ESPN-Daten (Woche 11): gleiche Play-ID, unterschiedlicher Text in Drive- und Scoring-Liste.
+    const summary: EspnSummary = {
+      scoringPlays: [
+        {
+          id: '401873066834',
+          type: { text: 'Passing Touchdown' },
+          text: "Nico Collins 42 Yd pass from C.J. Stroud (Ka'imi Fairbairn Kick)",
+          team: { abbreviation: 'HOU' },
+        },
+      ],
+      drives: {
+        previous: [
+          {
+            plays: [
+              play(
+                '401873066834',
+                83400,
+                'Passing Touchdown',
+                'B.Fisher reported in as eligible.  C.Stroud pass deep right to N.Collins for 42 yards, TOUCHDOWN. K.Fairbairn extra point is GOOD, Center-A.Brinkman, Holder-K.Kroeger.',
+                42,
+              ),
+            ],
+          },
+        ],
+      },
+    };
+    const [touchdown] = extractBigPlays('g1', summary);
+    expect(touchdown.text).toBe("Nico Collins 42 Yd pass from C.J. Stroud (Ka'imi Fairbairn Kick)");
+    expect(touchdown.statYardage).toBe(42);
+    const points = estimatePlayPoints(
+      touchdown,
+      [
+        { id: 'collins', firstName: 'Nico', lastName: 'Collins' },
+        { id: 'stroud', firstName: 'C.J.', lastName: 'Stroud' },
+      ],
+      { rec: 1, rec_yd: 0.1, rec_td: 6, pass_yd: 0.04, pass_td: 4 },
+    );
+    expect(Object.keys(points).sort()).toEqual(['collins', 'stroud']);
   });
 });

@@ -1,0 +1,52 @@
+import { useEffect, useState, type RefObject } from 'react';
+
+export type ShowSizeClass = 'xl' | 'wide' | 'compact';
+
+export const SIZE_BREAKPOINTS = { xl: 1600, wide: 1100 } as const;
+
+export function sizeClassFor(width: number): ShowSizeClass {
+  if (width >= SIZE_BREAKPOINTS.xl) return 'xl';
+  if (width >= SIZE_BREAKPOINTS.wide) return 'wide';
+  return 'compact';
+}
+
+/**
+ * Größenklasse nach tatsächlicher Breite des Show-Containers statt nach Viewport: so stimmt das
+ * Layout auch in den skalierten Vorschau-Rahmen.
+ */
+export function useSizeClass(ref: RefObject<HTMLElement | null>): ShowSizeClass {
+  const [sizeClass, setSizeClass] = useState<ShowSizeClass>(() =>
+    typeof window === 'undefined' ? 'wide' : sizeClassFor(window.innerWidth),
+  );
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setSizeClass(sizeClassFor(entry.contentRect.width));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return sizeClass;
+}
+
+/** true, sobald die Maus `idleMs` lang still war (Cursor ausblenden, Bedienelemente verstecken). */
+export function useIdle(idleMs: number): boolean {
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setIdle(true), idleMs);
+    const wake = () => {
+      setIdle(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), idleMs);
+    };
+    window.addEventListener('pointermove', wake);
+    window.addEventListener('pointerdown', wake);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointermove', wake);
+      window.removeEventListener('pointerdown', wake);
+    };
+  }, [idleMs]);
+  return idle;
+}

@@ -27,6 +27,8 @@ export interface RecordedPlay {
   homeScore: number;
   awayScore: number;
   scoringPlay: boolean;
+  /** ESPN-Formulierung des Scoring-Plays ("X 42 Yd pass from Y"), null bei normalen Plays. */
+  scoringText: string | null;
   driveIndex: number;
   possessionTeamId: string | null;
   yardsToEndzone: number | null;
@@ -86,6 +88,7 @@ export interface BuildRecordingOptions {
 const PREGAME_LEAD_MS = 20 * 60 * 1000;
 
 function toRecordedPlays(summary: EspnSummary): RecordedPlay[] {
+  const scoringTextById = new Map((summary.scoringPlays ?? []).map((p) => [p.id, p.text]));
   const drives = [...(summary.drives?.previous ?? []), ...(summary.drives?.current ? [summary.drives.current] : [])];
   const plays: RecordedPlay[] = [];
   const seen = new Set<string>();
@@ -93,13 +96,13 @@ function toRecordedPlays(summary: EspnSummary): RecordedPlay[] {
     for (const play of drive.plays ?? []) {
       if (seen.has(play.id) || !play.wallclock) continue;
       seen.add(play.id);
-      plays.push(toRecordedPlay(play, driveIndex, drive.team?.id ?? null));
+      plays.push(toRecordedPlay(play, driveIndex, drive.team?.id ?? null, scoringTextById.get(play.id) ?? null));
     }
   });
   return plays.sort((a, b) => a.sequence - b.sequence);
 }
 
-function toRecordedPlay(play: EspnPlay, driveIndex: number, driveTeamId: string | null): RecordedPlay {
+function toRecordedPlay(play: EspnPlay, driveIndex: number, driveTeamId: string | null, scoringText: string | null): RecordedPlay {
   const position = play.end ?? play.start;
   return {
     id: play.id,
@@ -113,6 +116,7 @@ function toRecordedPlay(play: EspnPlay, driveIndex: number, driveTeamId: string 
     homeScore: play.homeScore ?? 0,
     awayScore: play.awayScore ?? 0,
     scoringPlay: !!play.scoringPlay,
+    scoringText,
     driveIndex,
     possessionTeamId: position?.team?.id ?? driveTeamId,
     yardsToEndzone: position?.yardsToEndzone ?? null,

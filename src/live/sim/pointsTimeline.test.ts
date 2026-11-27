@@ -12,6 +12,7 @@ function play(partial: Partial<RecordedPlay> & { sequence: number; wallclock: nu
     homeScore: 0,
     awayScore: 0,
     scoringPlay: false,
+    scoringText: null,
     driveIndex: 0,
     possessionTeamId: null,
     yardsToEndzone: null,

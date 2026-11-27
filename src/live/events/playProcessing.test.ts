@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { processSummaryPlays } from './playProcessing';
+import type { EspnSummary } from '../../api/espn';
+
+const scoring = { rush_yd: 0.1, rush_td: 6 };
+const candidates = [{ id: 'cook', firstName: 'James', lastName: 'Cook' }];
+
+function summary(plays: Array<{ id: string; seq: number; at: number; text: string; type?: string; yards?: number }>): EspnSummary {
+  return {
+    drives: {
+      previous: [
+        {
+          plays: plays.map((p) => ({
+            id: p.id,
+            sequenceNumber: String(p.seq),
+            wallclock: new Date(p.at).toISOString(),
+            type: { text: p.type ?? 'Rush' },
+            text: p.text,
+            statYardage: p.yards ?? 0,
+          })),
+        },
+      ],
+    },
+  };
+}
+
+describe('processSummaryPlays', () => {
+  it('treats the first fetch of a game as baseline (no alerts for plays before opening the page)', () => {
+    const seen = new Set<string>();
+    const baselined = new Set<string>();
+    const first = processSummaryPlays({
+      eventId: 'g1',
+      summary: summary([{ id: '1', seq: 1, at: 1_000, text: 'J.Cook 40 Yd Rush', type: 'Rushing Touchdown', yards: 40 }]),
+      seen,
+      baselined,
+      candidates,
+      scoring,
+      now: 2_000,
+    });
+    expect(first).toEqual([]);
+    expect(baselined.has('g1')).toBe(true);
+  });
+
+  it('returns only new plays, with matched players and estimated points', () => {
+    const seen = new Set(['g1:1']);
+    const baselined = new Set(['g1']);
+    const plays = processSummaryPlays({
+      eventId: 'g1',
+      summary: summary([
+        { id: '1', seq: 1, at: 1_000, text: 'old', yards: 1 },
+        { id: '2', seq: 2, at: 60_000, text: 'J.Cook 40 Yd Rush (T.Bass Kick)', type: 'Rushing Touchdown', yards: 40 },
+      ]),
+      seen,
+      baselined,
+      candidates,
+      scoring,
+      now: 70_000,
+    });
+    expect(plays.map((p) => p.id)).toEqual(['g1:2']);
+    expect(plays[0]).toMatchObject({ matchedPlayerIds: ['cook'], category: 'TD' });
+    expect(plays[0].pointsByPlayerId.cook).toBeCloseTo(10);
+  });
+
+  it('drops plays that are older than the staleness limit (backlog after sleep or a jump forward)', () => {
+    const plays = processSummaryPlays({
+      eventId: 'g1',
+      summary: summary([{ id: '3', seq: 3, at: 0, text: 'J.Cook 40 Yd Rush', type: 'Rushing Touchdown', yards: 40 }]),
+      seen: new Set(),
+      baselined: new Set(['g1']),
+      candidates,
+      scoring,
+      now: 10 * 60_000,
+    });
+    expect(plays).toEqual([]);
+  });
+});

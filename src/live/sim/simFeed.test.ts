@@ -15,6 +15,7 @@ function play(partial: Partial<RecordedPlay> & { sequence: number; wallclock: nu
     homeScore: 0,
     awayScore: 0,
     scoringPlay: false,
+    scoringText: null,
     driveIndex: 0,
     possessionTeamId: '1',
     yardsToEndzone: 50,
@@ -47,7 +48,8 @@ const recording: GameDayRecording = {
           wallclock: 3_000,
           driveIndex: 0,
           typeText: 'Passing Touchdown',
-          text: 'T.Kelce 12 Yd pass from P.Mahomes (H.Butker Kick)',
+          text: 'P.Mahomes pass short right to T.Kelce for 12 yards, TOUCHDOWN.',
+          scoringText: 'Travis Kelce 12 Yd pass from Patrick Mahomes (Harrison Butker Kick)',
           scoringPlay: true,
           homeScore: 7,
         }),
@@ -101,7 +103,9 @@ describe('sim feed summary', () => {
     const summary = await feedAt(3_500).getSummary('g1');
     const allPlays = [...(summary.drives?.previous ?? []).flatMap((d) => d.plays), ...(summary.drives?.current?.plays ?? [])];
     expect(allPlays.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
-    expect(summary.scoringPlays?.map((p) => [p.id, p.team.abbreviation])).toEqual([['p3', 'KC']]);
+    expect(summary.scoringPlays?.map((p) => [p.id, p.team.abbreviation, p.text])).toEqual([
+      ['p3', 'KC', 'Travis Kelce 12 Yd pass from Patrick Mahomes (Harrison Butker Kick)'],
+    ]);
   });
 });
 

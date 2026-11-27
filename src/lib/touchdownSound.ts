@@ -6,7 +6,8 @@
  */
 let ctx: AudioContext | null = null;
 
-function getContext(): AudioContext | null {
+/** Gemeinsamer AudioContext für alle Show-Sounds (nur einer pro Seite nötig, einmal entsperrt). */
+export function getContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
   const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
@@ -77,17 +78,17 @@ function playCrowdSwell(audioCtx: AudioContext, time: number, duration: number, 
   noise.stop(time + duration);
 }
 
-/** Dreiklang-Fanfare (aufsteigend, gehaltener Schlussakkord) + kurzer Crowd-Swell. */
-export function playTouchdownSound(): void {
+/** Dreiklang-Fanfare (aufsteigend, gehaltener Schlussakkord) + kurzer Crowd-Swell. `volume` 0..1. */
+export function playTouchdownSound(volume = 1): void {
   const audioCtx = getContext();
   if (!audioCtx) return;
 
   const fire = () => {
     const now = audioCtx.currentTime;
-    playHornNote(audioCtx, now, 523.25, 0.22, 0.22);
-    playHornNote(audioCtx, now + 0.16, 659.25, 0.22, 0.22);
-    playHornNote(audioCtx, now + 0.32, 783.99, 0.6, 0.26);
-    playCrowdSwell(audioCtx, now, 1.3, 0.14);
+    playHornNote(audioCtx, now, 523.25, 0.22, 0.22 * volume);
+    playHornNote(audioCtx, now + 0.16, 659.25, 0.22, 0.22 * volume);
+    playHornNote(audioCtx, now + 0.32, 783.99, 0.6, 0.26 * volume);
+    playCrowdSwell(audioCtx, now, 1.3, 0.14 * volume);
   };
 
   if (audioCtx.state === 'running') {

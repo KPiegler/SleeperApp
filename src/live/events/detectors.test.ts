@@ -157,17 +157,35 @@ describe('season record', () => {
 });
 
 describe('playoff race', () => {
-  it('fires when a team moves across the playoff line', () => {
-    const base = [
-      { rosterId: 1, wins: 6, losses: 6, ties: 0, pointsFor: 1300 },
-      { rosterId: 2, wins: 6, losses: 6, ties: 0, pointsFor: 1310 },
-    ];
+  const base = [
+    { rosterId: 1, wins: 6, losses: 6, ties: 0, pointsFor: 1300 },
+    { rosterId: 2, wins: 6, losses: 6, ties: 0, pointsFor: 1310 },
+  ];
+  const minutes = (value: number) => value * 60_000;
+
+  it('announces a move across the playoff line once it has held for 15 minutes', () => {
     const ctx = context({ baseStandings: base, playoffTeams: 1 });
     const state = createEngineState();
     detectSnapshotEvents(null, snapshot(0, { points: 10 }, { points: 20 }), ctx, state);
-    const events = detectSnapshotEvents(snapshot(0, { points: 10 }, { points: 20 }), snapshot(1, { points: 30 }, { points: 20 }), ctx, state);
-    const race = events.filter((e) => e.type === 'playoffRace');
+    const crossed = snapshot(minutes(1), { points: 30 }, { points: 20 });
+    expect(detectSnapshotEvents(snapshot(0, { points: 10 }, { points: 20 }), crossed, ctx, state).filter((e) => e.type === 'playoffRace')).toEqual([]);
+    const held = snapshot(minutes(17), { points: 32 }, { points: 20 });
+    const race = detectSnapshotEvents(crossed, held, ctx, state).filter((e) => e.type === 'playoffRace');
     expect(race.map((e) => e.type === 'playoffRace' && [e.rosterIds[0], e.change])).toEqual([[1, 'in'], [2, 'out']]);
+  });
+
+  it('stays quiet when teams flip back and forth across the line', () => {
+    const ctx = context({ baseStandings: base, playoffTeams: 1 });
+    const state = createEngineState();
+    const scores: Array<[number, number]> = [[10, 20], [30, 20], [30, 40], [50, 40], [50, 60]];
+    let prev: LiveSnapshot | null = null;
+    const race: unknown[] = [];
+    scores.forEach(([a, b], index) => {
+      const next = snapshot(minutes(index * 5), { points: a }, { points: b });
+      race.push(...detectSnapshotEvents(prev, next, ctx, state).filter((e) => e.type === 'playoffRace'));
+      prev = next;
+    });
+    expect(race).toEqual([]);
   });
 });
 
@@ -190,8 +208,8 @@ describe('play events', () => {
 
   it('creates a touchdown only for matched starters (no alert for unknown scorers)', () => {
     const ctx = context();
-    expect(detectPlayEvents([bigPlay({ matchedPlayerIds: [], pointsByPlayerId: {} })], starters, ctx)).toEqual([]);
-    const events = detectPlayEvents([bigPlay({})], starters, ctx);
+    expect(detectPlayEvents([bigPlay({ matchedPlayerIds: [], pointsByPlayerId: {} })], starters, ctx, createEngineState())).toEqual([]);
+    const events = detectPlayEvents([bigPlay({})], starters, ctx, createEngineState());
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: 'touchdown', playerId: 'kelce-a', rosterIds: [1], points: 8.2, style: 'takeover' });
   });
@@ -201,20 +219,30 @@ describe('play events', () => {
       [bigPlay({ matchedPlayerIds: ['mahomes-b', 'kelce-a'], pointsByPlayerId: { 'mahomes-b': 4.5, 'kelce-a': 8.2 } })],
       starters,
       context(),
+      createEngineState(),
     );
     expect(events[0]).toMatchObject({ playerId: 'kelce-a' });
   });
 
   it('adds an ex-player story when a dropped player scores for someone else', () => {
     const ctx = context({ formerOwners: new Map([['kelce-a', { rosterId: 2, how: 'dropped' as const, week: 4 }]]) });
-    const events = detectPlayEvents([bigPlay({})], starters, ctx);
+    const events = detectPlayEvents([bigPlay({})], starters, ctx, createEngineState());
     expect(events.map((e) => e.type)).toEqual(['touchdown', 'exPlayer']);
     expect(events[1]).toMatchObject({ formerRosterId: 2, how: 'dropped', week: 4, rosterIds: [1, 2] });
   });
 
+  it('tells the ex-player story only once per player and day', () => {
+    const ctx = context({ formerOwners: new Map([['kelce-a', { rosterId: 2, how: 'dropped' as const, week: 4 }]]) });
+    const state = createEngineState();
+    const first = detectPlayEvents([bigPlay({ id: 'g1:1' })], starters, ctx, state);
+    const second = detectPlayEvents([bigPlay({ id: 'g1:2' })], starters, ctx, state);
+    expect(first.filter((e) => e.type === 'exPlayer')).toHaveLength(1);
+    expect(second.filter((e) => e.type === 'exPlayer')).toHaveLength(0);
+  });
+
   it('skips long plays below the yard threshold and bench players', () => {
     const ctx = context();
-    expect(detectPlayEvents([bigPlay({ category: 'LONG_PLAY', rawType: 'Rush', statYardage: 15 })], starters, ctx)).toEqual([]);
-    expect(detectPlayEvents([bigPlay({ matchedPlayerIds: ['bench-a'], pointsByPlayerId: { 'bench-a': 6 } })], starters, ctx)).toEqual([]);
+    expect(detectPlayEvents([bigPlay({ category: 'LONG_PLAY', rawType: 'Rush', statYardage: 15 })], starters, ctx, createEngineState())).toEqual([]);
+    expect(detectPlayEvents([bigPlay({ matchedPlayerIds: ['bench-a'], pointsByPlayerId: { 'bench-a': 6 } })], starters, ctx, createEngineState())).toEqual([]);
   });
 });

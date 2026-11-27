@@ -120,7 +120,11 @@ export function createSimFeed(recording: GameDayRecording, clock: SimClock, fall
     for (const p of plays) {
       if (p.scoringPlay) {
         const homeScored = p.homeScore > (previous?.homeScore ?? 0);
-        scoringPlays.push({ ...toEspn(p), team: { abbreviation: (homeScored ? game.home : game.away).espnAbbreviation } });
+        scoringPlays.push({
+          ...toEspn(p),
+          text: p.scoringText ?? p.text,
+          team: { abbreviation: (homeScored ? game.home : game.away).espnAbbreviation },
+        });
       }
       previous = p;
     }

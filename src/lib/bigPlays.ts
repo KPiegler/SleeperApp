@@ -45,11 +45,18 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
     ...(summary.drives?.previous?.flatMap((d) => d.plays) ?? []),
     ...(summary.drives?.current?.plays ?? []),
   ];
+  // Scoring-Plays haben die kompakte Formulierung ("X 42 Yd pass from Y"), die die Punkte-Schätzung
+  // für Werfer + Fänger braucht - Text daher von dort, Reihenfolge/Yards vom Drive-Play.
+  const scoringById = new Map((summary.scoringPlays ?? []).map((p) => [p.id, p]));
   const driveIds = new Set(drivePlays.map((p) => p.id));
   const sequenceOf = (p: EspnPlay) => (p.sequenceNumber ? Number(p.sequenceNumber) : Number.MAX_SAFE_INTEGER);
-  const allPlays: EspnPlay[] = [...drivePlays, ...(summary.scoringPlays ?? []).filter((p) => !driveIds.has(p.id))].sort(
-    (a, b) => sequenceOf(a) - sequenceOf(b),
-  );
+  const allPlays: EspnPlay[] = [
+    ...drivePlays.map((p) => {
+      const scoring = scoringById.get(p.id);
+      return scoring ? { ...p, text: scoring.text, type: scoring.type ?? p.type } : p;
+    }),
+    ...(summary.scoringPlays ?? []).filter((p) => !driveIds.has(p.id)),
+  ].sort((a, b) => sequenceOf(a) - sequenceOf(b));
 
   for (const play of allPlays) {
     if (seen.has(play.id)) continue;
