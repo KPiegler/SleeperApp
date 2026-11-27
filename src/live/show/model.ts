@@ -28,7 +28,10 @@ export interface ShowSide {
   rosterId: number;
   teamName: string;
   ownerName: string;
+  /** Team-Avatar aus Sleeper (Liga-spezifisches Teamlogo, sonst Profilbild). */
   avatarUrl: string | null;
+  /** Profilbild des Owners in Sleeper. */
+  ownerPhotoUrl: string | null;
   points: number;
   projected: number;
   /** 0..1, null wenn kein Gegner (Spielfrei). */
