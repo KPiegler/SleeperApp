@@ -5,7 +5,7 @@ import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import type { DirectorCommand, DirectorState } from '../director/types';
 import type { LiveEvent } from '../events/types';
-import { ConferenceView, OnAirLine } from './ConferenceView';
+import { ConferenceView } from './ConferenceView';
 import { EventTimeline } from './EventTimeline';
 import { formatClock } from './format';
 import { useIdle, useSizeClass } from './hooks';
@@ -17,9 +17,13 @@ import { NflStrip } from './NflStrip';
 import { PlayoffPanel, PlayoffTable, usePlayoffMoment } from './PlayoffPanel';
 import { PLAYOFF_TABLE_COOLDOWN_MS } from './playoffChange';
 import { RecapShow } from './RecapShow';
-import { ScoreRail } from './ScoreRail';
+import { ResultBoxes } from './ResultBox';
 import { ShowIntro } from './ShowIntro';
 import { MatchupSpotlight } from './Spotlight';
+import { TickerView } from './TickerView';
+import { TopBar } from './TopBar';
+import { ShowTransition } from './ShowTransition';
+import { useShowTransition, type TransitionStyle } from './useShowTransition';
 import type { ShowFeatures, ShowPhase } from './types';
 import './show.css';
 
@@ -59,13 +63,14 @@ function visibleLivePlayer(matchup: ShowMatchup | undefined, playerId: string | 
 }
 
 /**
- * Kiosk-Show für Beamer und großen Screen (sketch-v7): Rail mit allen Matchups, darunter Spotlight
- * oder Konferenz je nach Regie, rechts Playoff-Rennen und Verlauf, unten die NFL-Leiste; darüber
- * Inserts, Playoff-Tabellen-Moment, Intro und Recap.
+ * Kiosk-Show für Beamer und großen Screen (sketch-v8/v11): einzeilige Kopfzeile, darunter je nach Regie
+ * Spotlight (Ergebnis-Boxen + Spotlight, rechts Playoff-Rennen und Verlauf), Konferenz (3 × 2 Widgets
+ * inkl. Playoff-Rennen) oder Ticker (alle Spieler); unten die NFL-Leiste; darüber Inserts,
+ * Playoff-Tabellen-Moment, Intro und Recap.
  */
 export function LiveShow({
   model,
-  director,
+  director: requestedDirector,
   onDirectorCommand,
   activeInsert,
   onInsertDone,
@@ -91,7 +96,6 @@ export function LiveShow({
   const showRedZone = features.isEnabled('redZoneBadge');
   const sharedLayout = features.isEnabled('spotlightTransitions') && !reducedMotion;
   const timelineItems = features.getParam<number>('eventTimeline', 'maxItems');
-  const sidePanel = playoffRaceEnabled || timelineEnabled;
 
   // Intro/Recap ausgeschaltet: Phase sofort weiterreichen statt hängen zu bleiben.
   useEffect(() => {
@@ -114,9 +118,19 @@ export function LiveShow({
     tableCooldownSec != null ? tableCooldownSec * 1000 : PLAYOFF_TABLE_COOLDOWN_MS,
   );
 
+  // Übergang zuerst: die Show zeigt den Regie-Stand, der gerade "auf Sendung" ist (Wechsel erst, wenn bedeckt).
+  const transitionsOn = features.isEnabled('spotlightTransitions') && !reducedMotion;
+  const transitionStyle: TransitionStyle = transitionsOn ? features.getParam<TransitionStyle>('spotlightTransitions', 'style') ?? 'stinger' : 'fade';
+  const { shown: onAir, transition } = useShowTransition(requestedDirector, transitionStyle);
+  const director = onAir;
   const focused = model.matchups.find((matchup) => matchup.matchupId === director.matchupId) ?? model.matchups[0];
   const view = focused ? director.view : 'conference';
   const spotlightOn = view === 'spotlight' && focused != null;
+  // Rechte Spalte nur im Spotlight; in der Konferenz ist das Playoff-Rennen das sechste Widget.
+  const sidePanel = spotlightOn && (playoffRaceEnabled || timelineEnabled);
+  const playoffPanel = playoffRaceEnabled && (
+    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} lent={playoffMoment != null} sharedLayout={sharedLayout} />
+  );
   const shownInSpotlight = spotlightOn && insert.visible?.matchupId === focused.matchupId ? focused : undefined;
 
   const identity: IdentityState = {
@@ -133,17 +147,15 @@ export function LiveShow({
         <div ref={rootRef} className={`ls-root ls-size-${sizeClass} ${idle ? 'is-idle' : ''} ${reducedMotion ? 'is-reduced' : ''}`}>
           <LayoutGroup>
             <div className={`ls-stage is-${view} ${sidePanel ? 'has-side' : ''}`}>
-              <ScoreRail model={model} director={director} onDirectorCommand={onDirectorCommand} />
-
-              {/* Ohne Exit-Animation: die Zeile hat nur in der Konferenz einen Platz im Grid. */}
-              {view === 'conference' && <OnAirLine matchups={model.matchups} upNext={director.upNext} />}
+              <TopBar model={model} director={director} />
+              {spotlightOn && <ResultBoxes model={model} director={director} onDirectorCommand={onDirectorCommand} />}
 
               <main className="ls-main">
                 {/* popLayout: die alte Ansicht blendet frei schwebend aus, die neue steht sofort im Layout,
                     damit die Shared Elements ihr Ziel kennen. */}
                 <AnimatePresence mode="popLayout" initial={false}>
                   <motion.div
-                    key={spotlightOn ? `spotlight-${focused.matchupId}` : 'conference'}
+                    key={spotlightOn ? `spotlight-${focused.matchupId}` : view}
                     className="ls-view"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -157,6 +169,8 @@ export function LiveShow({
                         showLeverage={features.isEnabled('leverageSpotlight')}
                         showRedZone={showRedZone}
                       />
+                    ) : view === 'ticker' ? (
+                      <TickerView matchups={model.matchups} showRedZone={showRedZone} onDirectorCommand={onDirectorCommand} />
                     ) : (
                       <ConferenceView
                         matchups={model.matchups}
@@ -164,6 +178,7 @@ export function LiveShow({
                         players={players}
                         showRedZone={showRedZone}
                         onDirectorCommand={onDirectorCommand}
+                        extra={playoffPanel}
                       />
                     )}
                   </motion.div>
@@ -172,14 +187,7 @@ export function LiveShow({
 
               {sidePanel && (
                 <motion.aside className="ls-side" layout="position" transition={IDENTITY_TRANSITION}>
-                  {playoffRaceEnabled && (
-                    <PlayoffPanel
-                      standings={model.standings}
-                      playoffTeams={model.playoffTeams}
-                      lent={playoffMoment != null}
-                      sharedLayout={sharedLayout}
-                    />
-                  )}
+                  {playoffPanel}
                   {timelineEnabled && <EventTimeline events={model.recentEvents} maxItems={timelineItems} />}
                 </motion.aside>
               )}
@@ -187,6 +195,8 @@ export function LiveShow({
               {gameStripEnabled && <NflStrip games={model.games} />}
 
               <PlayoffTable moment={playoffMoment} standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} />
+
+              <ShowTransition run={transition} matchups={model.matchups} />
 
               {phase === 'live' && (
                 <InsertLayer

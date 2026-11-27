@@ -52,6 +52,16 @@ describe('describeInsert', () => {
     expect(walkupOff.fantasy?.imageUrl).toBe('https://sleeper/team.png');
   });
 
+  it('reicht das ESPN-Ersatzfoto des Starters weiter, damit Hero und Zeile dasselbe Bild zeigen (Review #2)', () => {
+    const model = createMockShowModel();
+    const event = eventOfType('touchdown');
+    const starter = model.matchups.flatMap((matchup) => matchup.sides.flatMap((side) => side?.starters ?? [])).find((player) => player.playerId === event.playerId)!;
+    starter.headshotUrl = 'https://sleepercdn.com/content/nfl/players/thumb/1466.jpg';
+    starter.headshotFallbackUrl = 'https://a.espncdn.com/i/headshots/nfl/players/full/15847.png';
+    const content = describeInsert(event, context({ model }));
+    expect(content.person).toMatchObject({ headshotUrl: starter.headshotUrl, headshotFallbackUrl: starter.headshotFallbackUrl });
+  });
+
   it('gibt jedem Ereignistyp ein eigenes Icon', () => {
     const icons = new Set(
       (['leadChange', 'playerMilestone', 'exPlayer', 'matchupDecided', 'winProbSwing', 'teamMilestone', 'benchShame'] as const).map(
@@ -91,9 +101,10 @@ describe('projectorTeamColors', () => {
 });
 
 describe('insertDurationSec', () => {
-  it('nimmt für Touchdowns die eingestellte Dauer, sonst die Standarddauer je Stil', () => {
+  it('nimmt für Touchdowns die eingestellte Dauer, für Vollbild-Szenen 7,5 s, sonst die Standarddauer je Stil', () => {
     expect(insertDurationSec(eventOfType('touchdown'), 9)).toBe(9);
-    expect(insertDurationSec(eventOfType('leadChange'), 9)).toBe(6);
+    expect(insertDurationSec(eventOfType('leadChange'), 9)).toBe(7.5);
+    expect(insertDurationSec(eventOfType('playerMilestone'), 9)).toBe(6);
     expect(insertDurationSec(eventOfType('benchShame'), 9)).toBe(5.5);
     expect(insertDurationSec(eventOfType('seasonRecord'), 9)).toBe(7);
   });

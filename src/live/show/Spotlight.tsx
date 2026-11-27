@@ -6,7 +6,7 @@ import { IDENTITY_TRANSITION, useMatchupLayoutIds, type MatchupLayoutIds } from 
 import type { ShowPlayersMap } from './inserts/insertContent';
 import { TeamAvatar } from './media';
 import type { ShowLeverage, ShowMatchup, ShowSide } from './model';
-import { LiveRow, SmallLine, splitStarters } from './players';
+import { IdleRow, LiveRow, SmallLine, splitStarters } from './players';
 import { useHeightInUnits } from './hooks';
 import { SPOTLIGHT_LIST_BUDGET, SPOTLIGHT_LIST_OVERHEAD, spotlightDensity } from './showDensity';
 
@@ -44,7 +44,7 @@ function LeverageLine({ leverage, side }: { leverage: ShowLeverage; side: ShowSi
 }
 
 function PlayerColumn({ side, players, showRedZone }: { side: ShowSide; players: ShowPlayersMap; showRedZone: boolean }) {
-  const { live, rest } = splitStarters(side);
+  const { live, onField, idle, rest } = splitStarters(side);
   return (
     <section className="ls-spot-list">
       <header className="ls-list-head">
@@ -52,10 +52,20 @@ function PlayerColumn({ side, players, showRedZone }: { side: ShowSide; players:
         {live.length > 0 && <span className="ls-list-live">{live.length} live</span>}
       </header>
       <ol className="ls-live-rows">
-        {live.map((player) => (
+        {onField.map((player) => (
           <LiveRow key={player.playerId} player={player} players={players} showRedZone={showRedZone} />
         ))}
       </ol>
+      {idle.length > 0 && (
+        <>
+          <span className="ls-idle-label">Live · Gegner hat den Ball</span>
+          <ol className="ls-live-rows is-idle">
+            {idle.map((player) => (
+              <IdleRow key={player.playerId} player={player} players={players} />
+            ))}
+          </ol>
+        </>
+      )}
       {rest.length > 0 && (
         <ol className="ls-lines">
           {rest.map((player) => (
@@ -87,8 +97,8 @@ export function MatchupSpotlight({
   const columnsHeight = useHeightInUnits(columnsRef);
   const density = spotlightDensity(
     matchup.sides.filter((side): side is ShowSide => side != null).map((side) => {
-      const { live, rest } = splitStarters(side);
-      return { live: live.length, rest: rest.length };
+      const { onField, idle, rest } = splitStarters(side);
+      return { live: onField.length, idle: idle.length, rest: rest.length };
     }),
     columnsHeight != null ? columnsHeight - SPOTLIGHT_LIST_OVERHEAD : SPOTLIGHT_LIST_BUDGET,
   );

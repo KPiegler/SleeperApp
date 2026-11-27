@@ -17,6 +17,10 @@ export interface DirectorMatchup {
   /** 0 = Blowout, 1 = völlig offen. */
   closeness: number;
   livePlayers: number;
+  /** Live, aber die eigene Einheit ist nicht auf dem Feld (kann gerade nicht punkten). */
+  idlePlayers: number;
+  /** Live-Spieler, deren Team in der Red Zone den Ball hat. */
+  redZonePlayers: number;
   finished: boolean;
   /** Abstand in Punkten (für "Knapp · 2,20 Pkt."). */
   margin: number;
@@ -59,11 +63,14 @@ const OVERAIR_FACTOR = 0.8;
 const BUSY_WINDOW_MS = 60_000;
 const BUSY_MATCHUPS = 3;
 const CLOSE_GAME = 0.75;
+const ON_FIELD_HEAT = 3;
+const IDLE_HEAT = 1;
+const RED_ZONE_HEAT = 4;
 
 export function createDirector(now: number, mode: ShowMode = 'auto'): DirectorInternal {
   return {
     mode,
-    view: mode === 'conference' ? 'conference' : 'spotlight',
+    view: mode === 'conference' || mode === 'ticker' ? mode : 'spotlight',
     matchupId: null,
     viewSince: now,
     startedAt: now,
@@ -95,7 +102,14 @@ function candidatesOf(matchups: DirectorMatchup[]): DirectorMatchup[] {
 }
 
 function score(state: DirectorInternal, candidate: DirectorMatchup, now: number, candidateCount: number): number {
-  let heat = eventHeat(state, candidate.matchupId, now) + candidate.closeness * 30 + Math.min(candidate.livePlayers, 6) * 3;
+  // Spieler auf dem Feld können gleich punkten (H7): voll zählen; Live-Spieler an der Seitenlinie kaum.
+  const onField = candidate.livePlayers - candidate.idlePlayers;
+  let heat =
+    eventHeat(state, candidate.matchupId, now) +
+    candidate.closeness * 30 +
+    Math.min(onField, 6) * ON_FIELD_HEAT +
+    Math.min(candidate.idlePlayers, 6) * IDLE_HEAT +
+    Math.min(candidate.redZonePlayers, 2) * RED_ZONE_HEAT;
   const totalAirtime = Object.values(state.airtime).reduce((sum, value) => sum + value, 0);
   if (totalAirtime > 0 && candidateCount > 0 && (state.airtime[candidate.matchupId] ?? 0) / totalAirtime > 1 / candidateCount) {
     heat *= OVERAIR_FACTOR;
@@ -153,7 +167,9 @@ export function tickDirector(
   const order = ranked(state, matchups, now);
   const ids = new Set(order.map((candidate) => candidate.matchupId));
 
-  if (state.mode === 'conference') return state.view === 'conference' ? state : { ...state, view: 'conference', viewSince: now };
+  if (state.mode === 'conference' || state.mode === 'ticker') {
+    return state.view === state.mode ? state : { ...state, view: state.mode, viewSince: now };
+  }
   if (state.mode === 'spotlight') {
     if (state.matchupId === null && order[0]) return goSpotlight(state, order[0].matchupId, now);
     return state;
@@ -220,7 +236,9 @@ export function applyCommand(
 
   switch (command.type) {
     case 'setMode':
-      if (command.mode === 'conference') return { ...state, mode: 'conference', view: 'conference', viewSince: now, pinnedUntil: null };
+      if (command.mode === 'conference' || command.mode === 'ticker') {
+        return { ...state, mode: command.mode, view: command.mode, viewSince: now, pinnedUntil: null };
+      }
       return {
         ...state,
         mode: command.mode,
@@ -239,6 +257,8 @@ export function applyCommand(
       return step(-1);
     case 'togglePin':
       if (state.pinnedUntil !== null) return { ...state, pinnedUntil: null };
+      // In Konferenz und Ticker ist kein einzelnes Matchup im Bild - nichts anzupinnen.
+      if (state.mode === 'conference' || state.mode === 'ticker') return state;
       return state.matchupId === null ? state : { ...state, pinnedUntil: now + config.pinMs };
   }
 }

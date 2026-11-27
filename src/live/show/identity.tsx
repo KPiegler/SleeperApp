@@ -22,15 +22,17 @@ export const layoutIds = {
 };
 
 /** Wo die Identität eines Matchups (Scores, Avatare, Balken) gerade sitzt. */
-export type IdentityHost = 'rail' | 'spotlight' | 'card';
+export type IdentityHost = 'spotlight' | 'card';
 
 /**
- * In der Konferenz trägt jede Karte die Identität ihres Matchups (jede Karte kann per Klick ins
- * Spotlight morphen). Im Spotlight trägt der Kopf das fokussierte Matchup, alle anderen die Rail.
+ * In der Konferenz trägt jede Karte die Identität ihres Matchups (jede Karte morpht per Klick ins
+ * Spotlight). Im Spotlight trägt der Kopf das fokussierte Matchup. Ergebnis-Boxen und Ticker tragen
+ * nichts: Wechsel von dort sind ein Crossfade (Owner-Feedback H5, Morph aus der Rail wirkte kaputt).
  */
-export function identityHost(matchupId: number, view: DirectorView, focusedMatchupId: number | null): IdentityHost {
+export function identityHost(matchupId: number, view: DirectorView, focusedMatchupId: number | null): IdentityHost | null {
   if (view === 'conference') return 'card';
-  return matchupId === focusedMatchupId ? 'spotlight' : 'rail';
+  if (view === 'spotlight' && matchupId === focusedMatchupId) return 'spotlight';
+  return null;
 }
 
 export interface IdentityState {

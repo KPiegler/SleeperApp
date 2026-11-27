@@ -78,7 +78,7 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
   return plays;
 }
 
-function escapeRegExp(s: string): string {
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -117,6 +117,29 @@ export function matchPlayersInPlay(
   if (abbrevMatches.length > 1) return [];
   if (lastNameMatches.length === 1) return lastNameMatches;
   return [];
+}
+
+/**
+ * Alle Spieler, die ein Play-Text eindeutig nennt (z.B. Werfer UND Fänger in
+ * "P.Mahomes pass ... to T.Kelce ... TOUCHDOWN"). Anders als `matchPlayersInPlay`, das genau einen
+ * Hauptakteur sucht: Hier zählt jeder Beteiligte. Teilen sich zwei Kandidaten dasselbe Kürzel
+ * ("J.Williams"), bleibt dieses Kürzel unzugeordnet statt zu raten.
+ */
+export function playersNamedInPlay(
+  playText: string,
+  candidates: Array<{ id: string; firstName: string; lastName: string }>,
+): string[] {
+  const byAbbreviation = new Map<string, string[]>();
+  for (const c of candidates) {
+    if (!c.lastName || !c.firstName) continue;
+    const pattern = new RegExp(`\\b${escapeRegExp(c.firstName[0])}\\.?\\s*${escapeRegExp(c.lastName)}\\b`, 'i');
+    if (!pattern.test(playText)) continue;
+    const key = `${c.firstName[0]}.${c.lastName}`.toLowerCase();
+    byAbbreviation.set(key, [...(byAbbreviation.get(key) ?? []), c.id]);
+  }
+  const named = [...byAbbreviation.values()].filter((ids) => ids.length === 1).map(([id]) => id);
+  // Ohne Kürzel (z.B. Scoring-Text mit vollen Namen) wie bisher: ein eindeutiger Nachname.
+  return named.length > 0 ? named : matchPlayersInPlay(playText, candidates);
 }
 
 const PASSING_TD_PATTERN = /^(.+?)\s\d+\s[Yy]d\spass\sfrom\s(.+?)(?:\s*\(|$)/;

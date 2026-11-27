@@ -237,6 +237,8 @@ export function TakeoverInsert({
           <Headshot
             className="ls-to-hero-img"
             url={content.person.headshotUrl}
+            fallbackUrl={content.person.headshotFallbackUrl}
+            logo={content.person.position === 'DEF'}
             nflTeam={content.person.nflTeam}
             name={content.person.name}
             layoutId={sharedHero ? layoutIds.playerPhoto(content.person.playerId) : undefined}

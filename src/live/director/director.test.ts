@@ -12,13 +12,20 @@ const config: DirectorConfig = {
 };
 
 function matchup(matchupId: number, partial: Partial<DirectorMatchup> = {}): DirectorMatchup {
-  return { matchupId, closeness: 0.5, livePlayers: 2, finished: false, margin: 10, ...partial };
+  return { matchupId, closeness: 0.5, livePlayers: 2, idlePlayers: 0, redZonePlayers: 0, finished: false, margin: 10, ...partial };
 }
 
 const five = () => [1, 2, 3, 4, 5].map((id) => matchup(id));
 const signal = (matchupId: number, at: number, weight = 40, label = 'Touchdown Kelce'): DirectorSignal => ({ matchupId, at, weight, label });
 
 describe('director (auto mode)', () => {
+  it('prefers the matchup whose live players are on the field over one whose players sit on the sideline (H7)', () => {
+    const sideline = matchup(1, { livePlayers: 5, idlePlayers: 5, redZonePlayers: 0 });
+    const onField = matchup(2, { livePlayers: 5, idlePlayers: 0, redZonePlayers: 1 });
+    const state = tickDirector(createDirector(0), { now: 0, matchups: [sideline, onField], signals: [], config });
+    expect(toDirectorState(state, [sideline, onField], 0).matchupId).toBe(2);
+  });
+
   it('starts on the hottest matchup', () => {
     const state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(3, 0)], config });
     expect(toDirectorState(state, five(), 0)).toMatchObject({ mode: 'auto', view: 'spotlight', matchupId: 3 });
@@ -103,6 +110,24 @@ describe('director commands', () => {
     expect(toDirectorState(state, five(), 1_000)).toMatchObject({ mode: 'conference', view: 'conference' });
     state = tickDirector(state, { now: 100_000, matchups: five(), signals: [signal(2, 100_000)], config });
     expect(toDirectorState(state, five(), 100_000).view).toBe('conference');
+  });
+
+  it('ticker mode (H8) holds the ticker view against events until another mode or a focus', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [], config });
+    state = applyCommand(state, { type: 'setMode', mode: 'ticker' }, 1_000, five(), config);
+    expect(toDirectorState(state, five(), 1_000)).toMatchObject({ mode: 'ticker', view: 'ticker' });
+    state = tickDirector(state, { now: 100_000, matchups: five(), signals: [signal(2, 100_000)], config });
+    expect(toDirectorState(state, five(), 100_000).view).toBe('ticker');
+    state = applyCommand(state, { type: 'focus', matchupId: 3 }, 101_000, five(), config);
+    expect(toDirectorState(state, five(), 101_000)).toMatchObject({ mode: 'spotlight', view: 'spotlight', matchupId: 3 });
+  });
+
+  it('ignores the pin key in Konferenz and Ticker, where no single matchup is on screen (review #6)', () => {
+    for (const mode of ['conference', 'ticker'] as const) {
+      let state = applyCommand(tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [], config }), { type: 'setMode', mode }, 1_000, five(), config);
+      state = applyCommand(state, { type: 'togglePin' }, 2_000, five(), config);
+      expect(toDirectorState(state, five(), 2_000).pinnedUntil).toBeNull();
+    }
   });
 
   it('focus pins a matchup in auto mode; events do not move it away until the pin ends', () => {

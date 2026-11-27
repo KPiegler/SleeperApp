@@ -26,7 +26,7 @@ function readConfig(): DirectorConfig {
 function initialMode(): ShowMode {
   try {
     const stored = localStorage.getItem(MODE_STORAGE_KEY);
-    if (stored === 'auto' || stored === 'spotlight' || stored === 'conference') return stored;
+    if (stored === 'auto' || stored === 'spotlight' || stored === 'conference' || stored === 'ticker') return stored;
   } catch {
     // localStorage nicht verfügbar - Standard gilt.
   }

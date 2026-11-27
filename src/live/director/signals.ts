@@ -61,11 +61,16 @@ export function eventToSignal(event: LiveEvent, now: number, playerName: (id: st
 }
 
 export function toDirectorMatchups(model: ShowModel): DirectorMatchup[] {
-  return model.matchups.map((m) => ({
-    matchupId: m.matchupId,
-    closeness: m.closeness,
-    livePlayers: m.livePlayers,
-    finished: m.finished,
-    margin: Math.abs((m.sides[0]?.points ?? 0) - (m.sides[1]?.points ?? 0)),
-  }));
+  return model.matchups.map((m) => {
+    const live = m.sides.flatMap((side) => side?.starters ?? []).filter((player) => player.status === 'live');
+    return {
+      matchupId: m.matchupId,
+      closeness: m.closeness,
+      livePlayers: m.livePlayers,
+      idlePlayers: live.filter((player) => player.onField === false).length,
+      redZonePlayers: live.filter((player) => player.redZone != null && player.onField !== false).length,
+      finished: m.finished,
+      margin: Math.abs((m.sides[0]?.points ?? 0) - (m.sides[1]?.points ?? 0)),
+    };
+  });
 }

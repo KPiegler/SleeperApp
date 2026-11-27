@@ -1,4 +1,5 @@
 import { getTeamColors, type TeamColors } from '../../lib/nflTeamColors';
+import { getParam } from '../settings/store';
 
 const pointsFormatter = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const projectionFormatter = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -26,27 +27,33 @@ export function formatPercent(probability: number): string {
 }
 
 /**
- * Akzentfarben je Fantasy-Team. Sleeper liefert keine Teamfarben, also feste, gesättigte Töne,
- * die auch auf einem ausgewaschenen Beamer unterscheidbar bleiben (Indigo/Orange = App-Identität).
+ * Akzentfarben je Fantasy-Team. Sleeper liefert keine Teamfarben, also feste Paletten, deren Töne auch
+ * auf einem ausgewaschenen Beamer unterscheidbar bleiben und auf dem Navy der Show lesbar sind.
+ * "classic" ist die bisherige App-Palette (Indigo/Orange = App-Identität); Auswahl in den Einstellungen.
  */
-const FANTASY_ACCENTS = [
-  '#6366f1',
-  '#f97316',
-  '#22d3ee',
-  '#f43f5e',
-  '#a3e635',
-  '#facc15',
-  '#c084fc',
-  '#2dd4bf',
-  '#f472b6',
-  '#60a5fa',
-  '#fb923c',
-  '#34d399',
-];
+export const TEAM_PALETTES = {
+  classic: {
+    colors: ['#6366f1', '#f97316', '#22d3ee', '#f43f5e', '#a3e635', '#facc15', '#c084fc', '#2dd4bf', '#f472b6', '#60a5fa', '#fb923c', '#34d399'],
+  },
+  stadium: {
+    colors: ['#e4572e', '#3fa7d6', '#f6ae2d', '#59cd90', '#ee6c9b', '#ffd23f', '#b388eb', '#4ecdc4', '#ff8c42', '#4d9de0', '#9bc53d', '#f25f5c'],
+  },
+  retro: {
+    colors: ['#e07a5f', '#f2cc8f', '#81b29a', '#7fa7d9', '#d1495b', '#edae49', '#5fb3b3', '#c38fd8', '#e8a598', '#a7c957', '#f4a259', '#9aa5ce'],
+  },
+} as const;
+
+export type TeamPaletteId = keyof typeof TEAM_PALETTES;
+
+function activePalette(): readonly string[] {
+  const id = getParam<string>('teamPalette', 'palette');
+  return (TEAM_PALETTES[id as TeamPaletteId] ?? TEAM_PALETTES.classic).colors;
+}
 
 export function fantasyAccent(rosterId: number): string {
-  const index = ((rosterId - 1) % FANTASY_ACCENTS.length + FANTASY_ACCENTS.length) % FANTASY_ACCENTS.length;
-  return FANTASY_ACCENTS[index];
+  const colors = activePalette();
+  const index = ((rosterId - 1) % colors.length + colors.length) % colors.length;
+  return colors[index];
 }
 
 /** Zwei Seiten eines Matchups dürfen nie dieselbe Farbe bekommen. */

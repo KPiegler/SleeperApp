@@ -19,7 +19,15 @@ export interface ShowPlayer {
   statLine: string | null;
   /** Spielstand-Kontext, z.B. "Q3 4:12" oder "So 19:00". */
   gameClock: string | null;
+  /** Sleeper-CDN (Defense: Teamlogo); undokumentiert, daher mit Fallback. */
   headshotUrl: string | null;
+  /** ESPN-Foto bzw. -Logo, falls das Sleeper-Bild nicht lädt. */
+  headshotFallbackUrl: string | null;
+  /**
+   * Kann gerade punkten: Offense mit Ball bzw. Defense ohne Ball → true; eigene Einheit nicht auf
+   * dem Feld → false (live, aber ruhiger darstellen); nicht live oder Ballbesitz unbekannt → null.
+   */
+  onField: boolean | null;
   /** Gerade gepunktet - für ein kurzes Highlight im Spotlight. */
   justScored: boolean;
   /** Trikotnummer - hilft, den Spieler im TV-Bild zu erkennen. */

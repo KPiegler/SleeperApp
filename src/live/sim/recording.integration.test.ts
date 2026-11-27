@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { sleeper } from '../../api/sleeper';
 import { espn } from '../../api/espn';
 import { buildRecording } from './recording';
+import { pointsAt } from './pointsTimeline';
 import { createSimFeed } from './simFeed';
 import { SimClock } from './simClock';
 import { realFeed } from '../feed/realFeed';
@@ -59,6 +60,13 @@ describe.skipIf(!import.meta.env.LIVE_API)('recording from real APIs', () => {
       });
 
       expect(recording.games.length).toBeGreaterThanOrEqual(12);
+      // Mahomes' drei TD-Pässe (KC–ARI, ESPN 401873067): Punkte müssen genau dort springen, nicht nur auf Scrambles.
+      const mahomes = recording.players['4046'];
+      if (mahomes) {
+        for (const at of ['2026-11-22T18:10:07Z', '2026-11-22T19:05:37Z', '2026-11-22T20:10:13Z'].map(Date.parse)) {
+          expect(pointsAt(mahomes, at) - pointsAt(mahomes, at - 1)).toBeGreaterThan(3);
+        }
+      }
       for (const game of recording.games) {
         expect(game.plays.length).toBeGreaterThan(100);
         expect(game.plays.every((p) => Number.isFinite(p.wallclock))).toBe(true);

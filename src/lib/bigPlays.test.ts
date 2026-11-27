@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimatePlayPoints, extractBigPlays } from './bigPlays';
+import { estimatePlayPoints, extractBigPlays, playersNamedInPlay } from './bigPlays';
 import type { EspnPlay, EspnSummary } from '../api/espn';
 
 function play(id: string, sequence: number, typeText: string, text: string, statYardage = 0): EspnPlay {
@@ -70,5 +70,22 @@ describe('extractBigPlays', () => {
       { rec: 1, rec_yd: 0.1, rec_td: 6, pass_yd: 0.04, pass_td: 4 },
     );
     expect(Object.keys(points).sort()).toEqual(['collins', 'stroud']);
+  });
+});
+
+describe('playersNamedInPlay', () => {
+  const candidates = [
+    { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes' },
+    { id: 'kelce', firstName: 'Travis', lastName: 'Kelce' },
+    { id: 'jw1', firstName: 'Jameson', lastName: 'Williams' },
+    { id: 'jw2', firstName: 'Javonte', lastName: 'Williams' },
+  ];
+
+  it('returns passer and receiver of the same play', () => {
+    expect(playersNamedInPlay('P.Mahomes pass short middle to T.Kelce for 8 yards, TOUCHDOWN.', candidates).sort()).toEqual(['kelce', 'mahomes']);
+  });
+
+  it('leaves a shared abbreviation unassigned instead of guessing', () => {
+    expect(playersNamedInPlay('P.Mahomes pass deep left to J.Williams for 40 yards', candidates)).toEqual(['mahomes']);
   });
 });

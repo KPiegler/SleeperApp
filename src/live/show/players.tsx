@@ -7,24 +7,36 @@ import { Headshot } from './media';
 import type { ShowPlayer, ShowSide } from './model';
 
 /**
- * Spielerdarstellung nach dem Grundsatz des Layout-Guides: live = groß (Foto, Nummer, Statlinie),
- * fertig/kommt noch = eine ruhige Zeile. Dieselbe `player-{id}`-Identität in Spotlight-Zeile,
- * Konferenz-Chip und kleiner Zeile lässt Motion zwischen ihnen morphen.
+ * Spielerdarstellung nach dem Layout-Guide: live mit eigener Einheit auf dem Feld = groß (Foto mit
+ * Trikotnummer, Statlinie), live an der Seitenlinie = ruhige Zeile (H6), fertig/kommt noch = eine
+ * Zeile. Dieselbe `player-{id}`-Identität in Spotlight-Zeile, Konferenz-Zeile und kleiner Zeile lässt
+ * Motion zwischen ihnen morphen.
  */
+
+export interface SplitStarters {
+  live: ShowPlayer[];
+  /** Live und die eigene Einheit steht auf dem Feld (oder Ballbesitz unbekannt). */
+  onField: ShowPlayer[];
+  /** Live, aber die eigene Einheit ist gerade nicht auf dem Feld (kann nicht punkten). */
+  idle: ShowPlayer[];
+  /** Fertig, dann noch nicht gestartet. */
+  rest: ShowPlayer[];
+}
 
 /**
  * Live zuerst, dann fertig, dann noch nicht gestartet; innerhalb jeder Gruppe in Aufstellungsreihenfolge.
  * Nicht nach Punkten sortieren: sonst springen Zeilen bei jedem Poll.
  */
-export function splitStarters(side: ShowSide): { live: ShowPlayer[]; rest: ShowPlayer[] } {
+export function splitStarters(side: ShowSide): SplitStarters {
   const live = side.starters.filter((player) => player.status === 'live');
   const done = side.starters.filter((player) => player.status === 'done' || player.status === 'bye');
   const pre = side.starters.filter((player) => player.status === 'pre');
-  return { live, rest: [...done, ...pre] };
-}
-
-function headshotFor(player: ShowPlayer, players: ShowPlayersMap): string | null {
-  return player.headshotUrl ?? espnHeadshotUrl(players[player.playerId]?.espn_id);
+  return {
+    live,
+    onField: live.filter((player) => player.onField !== false),
+    idle: live.filter((player) => player.onField === false),
+    rest: [...done, ...pre],
+  };
 }
 
 function liveMeta(player: ShowPlayer, showRedZone: boolean) {
@@ -40,28 +52,42 @@ function liveMeta(player: ShowPlayer, showRedZone: boolean) {
   return [player.statLine, clock].filter(Boolean).join(' · ') || 'Live';
 }
 
-function PlayerPhoto({ player, players, layoutId, className }: { player: ShowPlayer; players: ShowPlayersMap; layoutId?: string; className: string }) {
+/** Foto mit Trikotnummer als kleines Badge unten rechts (H2); beide morphen getrennt (TD-Hero). */
+function PlayerPhoto({
+  player,
+  players,
+  ids,
+  className,
+  showNumber = true,
+}: {
+  player: ShowPlayer;
+  players: ShowPlayersMap;
+  ids: ReturnType<typeof usePlayerLayoutIds>;
+  className: string;
+  showNumber?: boolean;
+}) {
   return (
-    <Headshot
-      key={`photo-${layoutId ?? 'plain'}`}
-      className={className}
-      url={headshotFor(player, players)}
-      nflTeam={player.nflTeam}
-      name={player.name}
-      layoutId={layoutId}
-    />
+    <span className={`ls-photo ${className}`}>
+      <Headshot
+        key={`photo-${ids.photo ?? 'plain'}`}
+        className="ls-photo-img"
+        url={player.headshotUrl}
+        fallbackUrl={player.headshotFallbackUrl ?? espnHeadshotUrl(players[player.playerId]?.espn_id)}
+        logo={player.position === 'DEF'}
+        nflTeam={player.nflTeam}
+        name={player.name}
+        layoutId={ids.photo}
+      />
+      {showNumber && player.number != null && (
+        <motion.span key={`number-${ids.number ?? 'plain'}`} className="ls-photo-no" layoutId={ids.number} transition={IDENTITY_TRANSITION}>
+          {player.number}
+        </motion.span>
+      )}
+    </span>
   );
 }
 
-function JerseyNumber({ number, layoutId, className }: { number: number | null; layoutId?: string; className: string }) {
-  return (
-    <motion.span key={`number-${layoutId ?? 'plain'}`} className={className} layoutId={layoutId} transition={IDENTITY_TRANSITION}>
-      {number ?? ''}
-    </motion.span>
-  );
-}
-
-/** Große Live-Zeile im Spotlight. */
+/** Große Live-Zeile im Spotlight: Spieler, dessen Einheit auf dem Feld steht. */
 export function LiveRow({ player, players, showRedZone }: { player: ShowPlayer; players: ShowPlayersMap; showRedZone: boolean }) {
   const ids = usePlayerLayoutIds(player.playerId, true);
   return (
@@ -71,8 +97,7 @@ export function LiveRow({ player, players, showRedZone }: { player: ShowPlayer; 
       transition={IDENTITY_TRANSITION}
       className={`ls-live-row ${player.justScored ? 'is-scored' : ''}`}
     >
-      <PlayerPhoto player={player} players={players} layoutId={ids.photo} className="ls-live-photo" />
-      <JerseyNumber number={player.number} layoutId={ids.number} className="ls-live-no" />
+      <PlayerPhoto player={player} players={players} ids={ids} className="ls-live-photo" />
       <span className="ls-live-body">
         <span className="ls-live-name">
           {player.name}
@@ -88,66 +113,60 @@ export function LiveRow({ player, players, showRedZone }: { player: ShowPlayer; 
   );
 }
 
-function lineValue(player: ShowPlayer, short: boolean): string {
-  if (player.status === 'pre') {
-    const kickoff = player.gameClock ?? 'offen';
-    // "So 22:25" -> "22:25", wenn die Zeile halb so breit ist.
-    return short ? kickoff.split(' ').pop() ?? kickoff : kickoff;
-  }
-  if (player.status === 'bye') return 'Bye';
-  return formatPoints(player.points);
-}
-
-/** "J. Jefferson" -> "Jefferson"; Defense ("BAL D/ST") bleibt. */
-function lastName(shortName: string): string {
-  return shortName.replace(/^\S+\.\s+/, '');
-}
-
-/**
- * Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff. Live-Spieler ohne Platz für einen
- * Chip bekommen den Punkt. `short` (zweispaltige Konferenz-Karte): nur Nachname und Wert.
- */
-export function SmallLine({ player, shared, short = false }: { player: ShowPlayer; shared: boolean; short?: boolean }) {
-  const ids = usePlayerLayoutIds(player.playerId, shared);
+/** Spotlight: live, aber die eigene Einheit steht nicht auf dem Feld - eine ruhigere Zeile (H6). */
+export function IdleRow({ player, players }: { player: ShowPlayer; players: ShowPlayersMap }) {
+  const ids = usePlayerLayoutIds(player.playerId, true);
   return (
-    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-line is-${player.status}`}>
-      {!short && <span className="ls-line-pos">{player.position ?? ''}</span>}
-      {!short && <span className="ls-line-no">{player.number != null ? `#${player.number}` : ''}</span>}
-      <span className="ls-line-name">
-        {player.status === 'live' && <span className="ls-dot" aria-label="live" />}
-        <span className="ls-ellipsis">{short ? lastName(player.shortName) : player.shortName}</span>
+    <motion.li
+      layoutId={ids.row}
+      layout={ids.row ? true : undefined}
+      transition={IDENTITY_TRANSITION}
+      className={`ls-live-row is-idle ${player.justScored ? 'is-scored' : ''}`}
+    >
+      <PlayerPhoto player={player} players={players} ids={ids} className="ls-live-photo" />
+      <span className="ls-live-name">
+        {player.name}
+        <small>{[player.position, player.nflTeam, player.gameClock].filter(Boolean).join(' · ')}</small>
       </span>
-      <span className="ls-line-pt">{lineValue(player, short)}</span>
+      <span className="ls-live-points">{formatPoints(player.points)}</span>
     </motion.li>
   );
 }
 
-/** Live-Chip der Konferenz-Karte; morpht beim Wechsel ins Spotlight in die große Zeile. */
-export function LiveChip({
-  player,
-  players,
-  teamTag,
-  shared,
-  showRedZone,
-}: {
-  player: ShowPlayer;
-  players: ShowPlayersMap;
-  teamTag: string;
-  shared: boolean;
-  showRedZone: boolean;
-}) {
+function lineValue(player: ShowPlayer): string {
+  if (player.status === 'pre') return player.gameClock ?? 'offen';
+  if (player.status === 'bye') return 'Bye';
+  return formatPoints(player.points);
+}
+
+/**
+ * Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff. `compact` (Konferenz): nur Name und
+ * Wert. Live-Spieler an der Seitenlinie (Konferenz) stehen in Textfarbe, fertige gedämpft, offene dim.
+ */
+export function SmallLine({ player, shared, compact = false }: { player: ShowPlayer; shared: boolean; compact?: boolean }) {
   const ids = usePlayerLayoutIds(player.playerId, shared);
   return (
-    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-chip ${player.justScored ? 'is-scored' : ''}`}>
-      <PlayerPhoto player={player} players={players} layoutId={ids.photo} className="ls-chip-photo" />
-      <JerseyNumber number={player.number} layoutId={ids.number} className="ls-chip-no" />
-      <span className="ls-chip-name">
+    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-line is-${player.status} ${compact ? 'is-compact' : ''}`}>
+      {!compact && <span className="ls-line-pos">{player.position ?? ''}</span>}
+      {!compact && <span className="ls-line-no">{player.number != null ? `#${player.number}` : ''}</span>}
+      <span className="ls-line-name ls-ellipsis">
         {player.shortName}
-        <small className={showRedZone && player.redZone ? 'ls-rz' : undefined}>
-          {showRedZone && player.redZone ? 'Red Zone' : player.gameClock ?? 'Live'} · {teamTag}
-        </small>
+        {player.status === 'live' && <span className="ls-visually-hidden"> (live)</span>}
       </span>
-      <span className="ls-chip-pt">{formatPoints(player.points)}</span>
+      <span className="ls-line-pt">{lineValue(player)}</span>
+    </motion.li>
+  );
+}
+
+/** Konferenz-Widget: Live-Spieler auf dem Feld; morpht beim Wechsel ins Spotlight in die große Zeile. */
+export function WidgetRow({ player, players, shared, showRedZone }: { player: ShowPlayer; players: ShowPlayersMap; shared: boolean; showRedZone: boolean }) {
+  const ids = usePlayerLayoutIds(player.playerId, shared);
+  return (
+    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-wrow ${player.justScored ? 'is-scored' : ''}`}>
+      <PlayerPhoto player={player} players={players} ids={ids} className="ls-wrow-photo" />
+      <span className="ls-wrow-name ls-ellipsis">{player.shortName}</span>
+      {showRedZone && player.redZone && <span className="ls-wrow-rz">RZ</span>}
+      <span className="ls-wrow-pt">{formatPoints(player.points)}</span>
     </motion.li>
   );
 }
