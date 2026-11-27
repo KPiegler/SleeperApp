@@ -1,0 +1,134 @@
+import { describe, expect, it } from 'vitest';
+import { applyCommand, createDirector, tickDirector, toDirectorState } from './director';
+import type { DirectorConfig, DirectorMatchup, DirectorSignal } from './director';
+
+const config: DirectorConfig = {
+  minDwellMs: 25_000,
+  maxDwellMs: 60_000,
+  conferenceEvery: 3,
+  conferenceMs: 15_000,
+  cutInCooldownMs: 30_000,
+  pinMs: 300_000,
+};
+
+function matchup(matchupId: number, partial: Partial<DirectorMatchup> = {}): DirectorMatchup {
+  return { matchupId, closeness: 0.5, livePlayers: 2, finished: false, margin: 10, ...partial };
+}
+
+const five = () => [1, 2, 3, 4, 5].map((id) => matchup(id));
+const signal = (matchupId: number, at: number, weight = 40, label = 'Touchdown Kelce'): DirectorSignal => ({ matchupId, at, weight, label });
+
+describe('director (auto mode)', () => {
+  it('starts on the hottest matchup', () => {
+    const state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(3, 0)], config });
+    expect(toDirectorState(state, five(), 0)).toMatchObject({ mode: 'auto', view: 'spotlight', matchupId: 3 });
+  });
+
+  it('stays at least minDwell, even when another matchup gets hotter', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(1, 0, 15)], config });
+    state = tickDirector(state, { now: 10_000, matchups: five(), signals: [signal(2, 10_000, 15, 'Meilenstein')], config });
+    expect(toDirectorState(state, five(), 10_000).matchupId).toBe(1);
+    state = tickDirector(state, { now: 26_000, matchups: five(), signals: [], config });
+    expect(toDirectorState(state, five(), 26_000).matchupId).toBe(2);
+  });
+
+  it('cuts in for a touchdown elsewhere, at most once per cooldown', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(1, 0)], config });
+    state = tickDirector(state, { now: 5_000, matchups: five(), signals: [signal(2, 5_000)], config });
+    expect(toDirectorState(state, five(), 5_000).matchupId).toBe(2);
+    state = tickDirector(state, { now: 10_000, matchups: five(), signals: [signal(3, 10_000)], config });
+    expect(toDirectorState(state, five(), 10_000).matchupId).toBe(2);
+  });
+
+  it('shows the conference after every N switches, then returns to a spotlight', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [], config });
+    const views: string[] = [];
+    for (let now = 1_000; now <= 240_000; now += 1_000) {
+      state = tickDirector(state, { now, matchups: five(), signals: [], config });
+      views.push(toDirectorState(state, five(), now).view);
+    }
+    expect(views).toContain('conference');
+    const conferenceStretch = views.filter((v) => v === 'conference').length;
+    expect(conferenceStretch).toBeGreaterThanOrEqual(15);
+    expect(views[views.length - 1]).toBeDefined();
+  });
+
+  it('is fair: every live matchup gets airtime even if one is always hotter', () => {
+    const hotFirst = five().map((m) => (m.matchupId === 1 ? { ...m, closeness: 1, livePlayers: 6 } : { ...m, closeness: 0.1, livePlayers: 1 }));
+    let state = createDirector(0);
+    const aired = new Set<number>();
+    for (let now = 0; now <= 15 * 60_000; now += 1_000) {
+      state = tickDirector(state, { now, matchups: hotFirst, signals: [], config });
+      const view = toDirectorState(state, hotFirst, now);
+      if (view.view === 'spotlight' && view.matchupId !== null) aired.add(view.matchupId);
+    }
+    expect([...aired].sort()).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('skips finished matchups and falls back to the conference when everything is final', () => {
+    const someFinal = five().map((m) => (m.matchupId <= 4 ? { ...m, finished: true, livePlayers: 0 } : m));
+    const state = tickDirector(createDirector(0), { now: 0, matchups: someFinal, signals: [signal(1, 0)], config });
+    expect(toDirectorState(state, someFinal, 0).matchupId).toBe(5);
+
+    const allFinal = five().map((m) => ({ ...m, finished: true, livePlayers: 0 }));
+    const done = tickDirector(createDirector(0), { now: 0, matchups: allFinal, signals: [], config });
+    expect(toDirectorState(done, allFinal, 0).view).toBe('conference');
+  });
+
+  it('lists the next spotlight candidates, hottest first, without the current one', () => {
+    const state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(4, 0), signal(2, 0, 30, 'Führungswechsel')], config });
+    const view = toDirectorState(state, five(), 0);
+    expect(view.matchupId).toBe(4);
+    expect(view.upNext[0]).toBe(2);
+    expect(view.upNext).not.toContain(4);
+  });
+});
+
+describe('director reasons', () => {
+  it('explains why a matchup is interesting', () => {
+    const matchups = [matchup(1), matchup(2, { closeness: 0.9, margin: 2.2 }), matchup(3, { finished: true, livePlayers: 0 }), matchup(4, { closeness: 0.2 })];
+    const state = tickDirector(createDirector(0), { now: 40_000, matchups, signals: [signal(1, 0, 40, 'Touchdown Kelce')], config });
+    const reasons = toDirectorState(state, matchups, 40_000).reasonByMatchup;
+    expect(reasons[1]).toBe('Touchdown Kelce · vor 40 s');
+    expect(reasons[2]).toBe('Knapp · 2,20 Pkt.');
+    expect(reasons[3]).toBe('Final');
+    expect(reasons[4]).toBe('2 live');
+  });
+});
+
+describe('director commands', () => {
+  it('switches modes', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [], config });
+    state = applyCommand(state, { type: 'setMode', mode: 'conference' }, 1_000, five(), config);
+    expect(toDirectorState(state, five(), 1_000)).toMatchObject({ mode: 'conference', view: 'conference' });
+    state = tickDirector(state, { now: 100_000, matchups: five(), signals: [signal(2, 100_000)], config });
+    expect(toDirectorState(state, five(), 100_000).view).toBe('conference');
+  });
+
+  it('focus pins a matchup in auto mode; events do not move it away until the pin ends', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [], config });
+    state = applyCommand(state, { type: 'focus', matchupId: 4 }, 1_000, five(), config);
+    expect(toDirectorState(state, five(), 1_000)).toMatchObject({ matchupId: 4, view: 'spotlight', pinnedUntil: 301_000 });
+    state = tickDirector(state, { now: 120_000, matchups: five(), signals: [signal(1, 120_000)], config });
+    expect(toDirectorState(state, five(), 120_000).matchupId).toBe(4);
+    state = tickDirector(state, { now: 400_000, matchups: five(), signals: [signal(1, 400_000)], config });
+    expect(toDirectorState(state, five(), 400_000).matchupId).toBe(1);
+  });
+
+  it('next / previous / focusIndex cycle through the matchups; togglePin releases', () => {
+    let state = tickDirector(createDirector(0), { now: 0, matchups: five(), signals: [signal(2, 0)], config });
+    state = applyCommand(state, { type: 'setMode', mode: 'spotlight' }, 0, five(), config);
+    state = applyCommand(state, { type: 'next' }, 0, five(), config);
+    expect(toDirectorState(state, five(), 0).matchupId).toBe(3);
+    state = applyCommand(state, { type: 'previous' }, 0, five(), config);
+    state = applyCommand(state, { type: 'previous' }, 0, five(), config);
+    expect(toDirectorState(state, five(), 0).matchupId).toBe(1);
+    state = applyCommand(state, { type: 'focusIndex', index: 4 }, 0, five(), config);
+    expect(toDirectorState(state, five(), 0).matchupId).toBe(5);
+    state = applyCommand(state, { type: 'setMode', mode: 'auto' }, 0, five(), config);
+    state = applyCommand(state, { type: 'togglePin' }, 0, five(), config);
+    expect(toDirectorState(state, five(), 0).pinnedUntil).toBe(300_000);
+    state = applyCommand(state, { type: 'togglePin' }, 0, five(), config);
+    expect(toDirectorState(state, five(), 0).pinnedUntil).toBeNull();
+  });
+});
