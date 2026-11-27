@@ -6,13 +6,14 @@ describe('identityHost', () => {
     expect(identityHost(3, 'spotlight', 3)).toBe('spotlight');
   });
 
-  it('gives the focused matchup to its card during the Konferenz', () => {
+  it('gives every matchup to its card during the Konferenz, so any card can morph into the spotlight', () => {
     expect(identityHost(3, 'conference', 3)).toBe('card');
+    expect(identityHost(2, 'conference', 3)).toBe('card');
+    expect(identityHost(2, 'conference', null)).toBe('card');
   });
 
-  it('leaves every other matchup in the rail, in both views', () => {
+  it('leaves the other matchups in the rail while the spotlight runs', () => {
     expect(identityHost(2, 'spotlight', 3)).toBe('rail');
-    expect(identityHost(2, 'conference', 3)).toBe('rail');
     expect(identityHost(2, 'spotlight', null)).toBe('rail');
   });
 });

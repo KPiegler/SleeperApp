@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import { AnimatedNumber } from './AnimatedNumber';
 import { formatPercent, formatProjection, matchupAccents } from './format';
@@ -7,7 +7,8 @@ import type { ShowPlayersMap } from './inserts/insertContent';
 import { TeamAvatar } from './media';
 import type { ShowLeverage, ShowMatchup, ShowSide } from './model';
 import { LiveRow, SmallLine, splitStarters } from './players';
-import { spotlightDensity } from './showDensity';
+import { useHeightInUnits } from './hooks';
+import { SPOTLIGHT_LIST_BUDGET, SPOTLIGHT_LIST_OVERHEAD, spotlightDensity } from './showDensity';
 
 function SideHeader({ side, accent, mirrored, ids }: { side: ShowSide; accent: string; mirrored: boolean; ids: MatchupLayoutIds }) {
   const avatarId = ids.avatar(side.rosterId);
@@ -82,11 +83,14 @@ export function MatchupSpotlight({
   const [first, second] = matchup.sides;
   const [firstAccent, secondAccent] = matchupAccents(first.rosterId, second?.rosterId ?? null);
   const firstProbability = first.winProbability ?? 0.5;
+  const columnsRef = useRef<HTMLDivElement>(null);
+  const columnsHeight = useHeightInUnits(columnsRef);
   const density = spotlightDensity(
     matchup.sides.filter((side): side is ShowSide => side != null).map((side) => {
       const { live, rest } = splitStarters(side);
       return { live: live.length, rest: rest.length };
     }),
+    columnsHeight != null ? columnsHeight - SPOTLIGHT_LIST_OVERHEAD : SPOTLIGHT_LIST_BUDGET,
   );
   const firstScoreId = ids.score(first.rosterId);
   const secondScoreId = second ? ids.score(second.rosterId) : undefined;
@@ -139,7 +143,7 @@ export function MatchupSpotlight({
 
         {showLeverage && matchup.leverage && <LeverageLine leverage={matchup.leverage} side={leverageSide} />}
 
-        <div className="ls-spot-cols">
+        <div className="ls-spot-cols" ref={columnsRef}>
           <PlayerColumn side={first} players={players} showRedZone={showRedZone} />
           {second && <PlayerColumn side={second} players={players} showRedZone={showRedZone} />}
         </div>

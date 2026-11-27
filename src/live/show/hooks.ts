@@ -50,3 +50,22 @@ export function useIdle(idleMs: number): boolean {
   }, [idleMs]);
   return idle;
 }
+
+/**
+ * Höhe eines Elements in Show-Einheiten (--u = Bühnenhöhe / 1080), null bis zur ersten Messung.
+ * Für Dichte-Entscheidungen gegen den echten Platz statt gegen eine Schätzung.
+ */
+export function useHeightInUnits(ref: RefObject<HTMLElement | null>): number | null {
+  const [height, setHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(([entry]) => {
+      const unit = parseFloat(getComputedStyle(element).getPropertyValue('--u'));
+      if (unit > 0) setHeight(Math.round(entry.contentRect.height / unit));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return height;
+}

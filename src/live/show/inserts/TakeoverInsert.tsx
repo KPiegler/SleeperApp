@@ -54,7 +54,7 @@ function FantasyChip({ team, delay }: { team: InsertFantasyTeam; delay: number }
       animate={{ opacity: 1, transform: 'translateX(0px)' }}
       transition={{ delay, duration: 0.5, ease: EASE_OUT }}
     >
-      <TeamAvatar className="ls-to-fantasy-avatar" name={team.ownerName} imageUrl={team.imageUrl} accent={team.accent} />
+      <TeamAvatar className="ls-to-fantasy-avatar" name={team.teamName} imageUrl={team.imageUrl} accent={team.accent} />
       <span className="ls-to-fantasy-text">
         <span className="ls-to-fantasy-team">{team.teamName}</span>
         <span className="ls-to-fantasy-owner">{team.ownerName}</span>

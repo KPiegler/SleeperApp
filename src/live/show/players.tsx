@@ -12,9 +12,12 @@ import type { ShowPlayer, ShowSide } from './model';
  * Konferenz-Chip und kleiner Zeile lässt Motion zwischen ihnen morphen.
  */
 
-/** Live zuerst (nach Punkten), dann fertig, dann noch nicht gestartet; innerhalb in Aufstellungsreihenfolge. */
+/**
+ * Live zuerst, dann fertig, dann noch nicht gestartet; innerhalb jeder Gruppe in Aufstellungsreihenfolge.
+ * Nicht nach Punkten sortieren: sonst springen Zeilen bei jedem Poll.
+ */
 export function splitStarters(side: ShowSide): { live: ShowPlayer[]; rest: ShowPlayer[] } {
-  const live = side.starters.filter((player) => player.status === 'live').sort((left, right) => right.points - left.points);
+  const live = side.starters.filter((player) => player.status === 'live');
   const done = side.starters.filter((player) => player.status === 'done' || player.status === 'bye');
   const pre = side.starters.filter((player) => player.status === 'pre');
   return { live, rest: [...done, ...pre] };
@@ -85,24 +88,36 @@ export function LiveRow({ player, players, showRedZone }: { player: ShowPlayer; 
   );
 }
 
-function lineValue(player: ShowPlayer): string {
-  if (player.status === 'pre') return player.gameClock ?? 'offen';
+function lineValue(player: ShowPlayer, short: boolean): string {
+  if (player.status === 'pre') {
+    const kickoff = player.gameClock ?? 'offen';
+    // "So 22:25" -> "22:25", wenn die Zeile halb so breit ist.
+    return short ? kickoff.split(' ').pop() ?? kickoff : kickoff;
+  }
   if (player.status === 'bye') return 'Bye';
   return formatPoints(player.points);
 }
 
-/** Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff. Live-Spieler ohne Platz für einen Chip bekommen den Punkt. */
-export function SmallLine({ player, shared }: { player: ShowPlayer; shared: boolean }) {
+/** "J. Jefferson" -> "Jefferson"; Defense ("BAL D/ST") bleibt. */
+function lastName(shortName: string): string {
+  return shortName.replace(/^\S+\.\s+/, '');
+}
+
+/**
+ * Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff. Live-Spieler ohne Platz für einen
+ * Chip bekommen den Punkt. `short` (zweispaltige Konferenz-Karte): nur Nachname und Wert.
+ */
+export function SmallLine({ player, shared, short = false }: { player: ShowPlayer; shared: boolean; short?: boolean }) {
   const ids = usePlayerLayoutIds(player.playerId, shared);
   return (
     <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-line is-${player.status}`}>
-      <span className="ls-line-pos">{player.position ?? ''}</span>
-      <span className="ls-line-no">{player.number != null ? `#${player.number}` : ''}</span>
+      {!short && <span className="ls-line-pos">{player.position ?? ''}</span>}
+      {!short && <span className="ls-line-no">{player.number != null ? `#${player.number}` : ''}</span>}
       <span className="ls-line-name">
         {player.status === 'live' && <span className="ls-dot" aria-label="live" />}
-        {player.shortName}
+        <span className="ls-ellipsis">{short ? lastName(player.shortName) : player.shortName}</span>
       </span>
-      <span className="ls-line-pt">{lineValue(player)}</span>
+      <span className="ls-line-pt">{lineValue(player, short)}</span>
     </motion.li>
   );
 }

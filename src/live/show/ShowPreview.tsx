@@ -3,7 +3,8 @@ import type { DirectorCommand, DirectorState, ShowMode } from '../director/types
 import type { LiveEvent } from '../events/types';
 import { FEATURES } from '../settings/registry';
 import { LiveShow } from './LiveShow';
-import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, MOCK_SHORTCUTS, swapSeeds } from './mockModel';
+import { SHORTCUTS } from '../director/shortcuts';
+import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, swapSeeds } from './mockModel';
 import type { ShowModel } from './model';
 import { ShortcutHelp } from './ShortcutHelp';
 import type { ShowFeatures, ShowPhase } from './types';
@@ -151,7 +152,7 @@ export function ShowPreview() {
   const baseModel = useMemo(() => createMockShowModel(), []);
   const model = useMemo(() => {
     const ticked = tickIndex > 0 ? tickModel(baseModel, tickIndex) : baseModel;
-    const standings = seedsSwapped ? swapSeeds(ticked.standings, 5, 7) : ticked.standings;
+    const standings = seedsSwapped ? swapSeeds(ticked.standings, 5, 7, ticked.playoffTeams) : ticked.standings;
     return { ...ticked, standings, status: { ...ticked.status, stale } };
   }, [baseModel, tickIndex, stale, seedsSwapped]);
   const matchupIds = useMemo(() => model.matchups.map((matchup) => matchup.matchupId), [model.matchups]);
@@ -233,7 +234,7 @@ export function ShowPreview() {
         }
         onExit={() => window.history.back()}
       />
-      <ShortcutHelp open={helpOpen} onClose={closeHelp} shortcuts={MOCK_SHORTCUTS} />
+      <ShortcutHelp open={helpOpen} onClose={closeHelp} shortcuts={SHORTCUTS} />
     </>
   );
 

@@ -637,22 +637,24 @@ export const MOCK_REASONS: Record<number, string> = {
   4: 'Vorentscheidung · vor 6 min',
 };
 
-/** Tastenliste für die Vorschau der Tastenübersicht; die echte Liste kommt von der Show-Seite. */
-export const MOCK_SHORTCUTS: Array<{ keys: string[]; label: string }> = [
-  { keys: ['A'], label: 'Auto-Regie' },
-  { keys: ['S'], label: 'Spotlight festhalten' },
-  { keys: ['K'], label: 'Konferenz' },
-  { keys: ['1–5'], label: 'Matchup ins Spotlight' },
-  { keys: ['←', '→'], label: 'Vorheriges / nächstes Matchup' },
-  { keys: ['P'], label: 'Matchup anpinnen' },
-  { keys: ['?'], label: 'Diese Übersicht' },
-];
-
-/** Tauscht zwei Tabellenplätze (für den Tabellen-Moment in der Vorschau). */
-export function swapSeeds(standings: ShowStandingRow[], firstSeed: number, secondSeed: number): ShowStandingRow[] {
+/**
+ * Tauscht zwei Tabellenplätze samt Bilanz (für den Tabellen-Moment in der Vorschau): als hätten die
+ * beiden Teams ihre Spiele dieser Woche andersherum ausgehen lassen, damit die Tabelle plausibel bleibt.
+ */
+export function swapSeeds(standings: ShowStandingRow[], firstSeed: number, secondSeed: number, playoffTeams = 6): ShowStandingRow[] {
+  const bySeed = new Map(standings.map((row) => [row.seed, row]));
   return standings.map((row) => {
     if (row.seed !== firstSeed && row.seed !== secondSeed) return row;
     const seed = row.seed === firstSeed ? secondSeed : firstSeed;
-    return { ...row, seed, inPlayoffs: seed <= 6, seedDelta: row.seedDelta + (row.seed - seed) };
+    const other = bySeed.get(seed)!;
+    return {
+      ...row,
+      seed,
+      wins: other.wins,
+      losses: other.losses,
+      ties: other.ties,
+      inPlayoffs: seed <= playoffTeams,
+      seedDelta: row.seedDelta + (row.seed - seed),
+    };
   });
 }

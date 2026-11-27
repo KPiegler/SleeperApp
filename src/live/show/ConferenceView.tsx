@@ -9,7 +9,8 @@ import type { ShowPlayersMap } from './inserts/insertContent';
 import { TeamAvatar } from './media';
 import type { ShowMatchup, ShowPlayer, ShowSide } from './model';
 import { LiveChip, SmallLine, splitStarters } from './players';
-import { conferenceCardLayout } from './showDensity';
+import { cardReason } from './cardReason';
+import { CARD_DENSITY_METRICS, conferenceCardLayout } from './showDensity';
 
 function CardTeam({ side, accent, leading, ids }: { side: ShowSide; accent: string; leading: boolean; ids: MatchupLayoutIds }) {
   const avatarId = ids.avatar(side.rosterId);
@@ -59,14 +60,13 @@ function ConferenceCard({
   const [firstAccent, secondAccent] = matchupAccents(first.rosterId, second?.rosterId ?? null);
   const firstProbability = first.winProbability ?? 0.5;
 
-  // Chips beider Teams nach Punkten, kleine Zeilen nach Team gruppiert (Team A, dann Team B).
+  // Chips: Team A, dann Team B, je in Aufstellungsreihenfolge (stabil über Polls). Kleine Zeilen nach Team gruppiert.
   const sides = matchup.sides.filter((side): side is ShowSide => side != null);
   const split = sides.map((side) => ({ side, ...splitStarters(side) }));
-  const live = split
-    .flatMap(({ side, live: livePlayers }) => livePlayers.map((player) => ({ player, side })))
-    .sort((left, right) => right.player.points - left.player.points);
+  const live = split.flatMap(({ side, live: livePlayers }) => livePlayers.map((player) => ({ player, side })));
   const restCount = split.reduce((sum, entry) => sum + entry.rest.length, 0);
   const { density, chipCount } = conferenceCardLayout(live.length, restCount);
+  const twoColumns = CARD_DENSITY_METRICS[density].twoColumns;
   const chips = live.slice(0, chipCount);
   const overflowLive = new Set(live.slice(chipCount).map(({ player }) => player.playerId));
   // Pro Team ein Block: Live-Spieler ohne Chip-Platz zuerst, dann fertig, dann offen.
@@ -82,9 +82,9 @@ function ConferenceCard({
       onClick={() => onFocus(matchup.matchupId)}
     >
       <motion.span key={`panel-${ids.panel ?? 'plain'}`} className="ls-panel-surface" layoutId={ids.panel} transition={IDENTITY_TRANSITION} />
-      <span className={`ls-card-why ${reason && !matchup.finished ? 'ls-reason' : ''}`}>
+      <span className="ls-card-why">
         {reason && !matchup.finished && <span className="ls-dot" />}
-        <span className="ls-ellipsis">{matchup.finished ? 'Final' : reason ?? 'Klar verteilt'}</span>
+        <span className="ls-ellipsis">{cardReason(matchup, reason)}</span>
       </span>
       <CardTeam side={first} accent={firstAccent} leading={!second || first.points >= second.points} ids={ids} />
       {second && <CardTeam side={second} accent={secondAccent} leading={second.points > first.points} ids={ids} />}
@@ -115,9 +115,9 @@ function ConferenceCard({
         </>
       )}
       {lineGroups.map((group) => (
-        <ol key={group[0].playerId} className="ls-lines ls-card-lines">
+        <ol key={group[0].playerId} className={`ls-lines ls-card-lines ${twoColumns ? 'is-two-col' : ''}`}>
           {group.map((player) => (
-            <SmallLine key={player.playerId} player={player} shared={shared} />
+            <SmallLine key={player.playerId} player={player} shared={shared} short={twoColumns} />
           ))}
         </ol>
       ))}

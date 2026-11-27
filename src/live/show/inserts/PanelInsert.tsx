@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { motion, useReducedMotionConfig } from 'motion/react';
 import type { LiveEvent } from '../../events/types';
 import { AnimatedNumber } from '../AnimatedNumber';
-import { formatPoints, normalizeProbability, readableTextOn } from '../format';
+import { formatPoints, normalizeProbability } from '../format';
 import { ShowIcon } from '../icons';
 import { IDENTITY_EASE } from '../identity';
 import { Headshot, NflLogo, TeamAvatar } from '../media';
@@ -153,8 +153,7 @@ export function PanelInsert({ event, content, durationSec }: { event: LiveEvent;
   const style = {
     '--pi-primary': content.primary,
     '--pi-secondary': content.secondary,
-    '--pi-on-primary': readableTextOn(content.primary),
-  } as CSSProperties;
+    } as CSSProperties;
   const personHeadline = content.person != null && content.type !== 'leadChange';
   const reveal = (delay: number, offset = '40%') => ({
     initial: reduce ? { opacity: 0 } : { opacity: 0, transform: `translateY(${offset})` },
@@ -194,16 +193,16 @@ export function PanelInsert({ event, content, durationSec }: { event: LiveEvent;
           animate={reduce ? { opacity: 1 } : { clipPath: 'inset(0 0% 0 0)' }}
           transition={{ delay: 0.12, duration: 0.6, ease: IDENTITY_EASE }}
         >
-          <span className="ls-pi-icon">
-            <ShowIcon name={content.icon} />
-          </span>
           <Media content={content} />
           <span className="ls-pi-text">
             <motion.span className="ls-pi-kicker" {...reveal(0.3, '100%')}>
               {content.kicker}
             </motion.span>
-            <motion.span className="ls-pi-headline" {...reveal(0.38, '60%')}>
-              {personHeadline && content.person ? content.person.name : content.headline}
+            <motion.span className="ls-pi-headrow" {...reveal(0.38, '60%')}>
+              <span className="ls-pi-badge">
+                <ShowIcon name={content.icon} />
+              </span>
+              <span className="ls-pi-headline">{personHeadline && content.person ? content.person.name : content.headline}</span>
             </motion.span>
             <motion.span className="ls-pi-detail" {...reveal(0.5)}>
               {content.detail}

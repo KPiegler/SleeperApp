@@ -53,7 +53,9 @@
  * Layout v7 (design-system/LAYOUT-GUIDE.md, sketch-v7). Alle Maße in Einheiten einer 1080er-Höhe
  * (--u), Abstände nur aus der 4er-Skala 4/8/12/16/20/24/32, Radien 12/14/18.
  */
-.ls-stage {
+/* Tokens auch für die Tastenübersicht, die außerhalb der Bühne gerendert werden kann. */
+.ls-stage,
+.ls-help-layer {
   --u: calc(100cqh / 1080);
   --num: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
   --show-surface: #121a2b;
@@ -126,10 +128,14 @@
   white-space: nowrap;
 }
 
-.ls-reason,
 .ls-rz {
   color: var(--show-live);
   font-weight: 600;
+}
+
+/* Grund der Regie: ruhiger Text, nur der Punkt davor ist orange. */
+.ls-reason {
+  color: var(--show-muted);
 }
 
 .ls-winbar {
@@ -141,7 +147,7 @@
 .ls-rail {
   grid-area: rail;
   display: grid;
-  grid-template-columns: calc(var(--u) * 260) repeat(var(--tiles, 5), minmax(0, 1fr));
+  grid-template-columns: calc(var(--u) * 280) repeat(var(--tiles, 5), minmax(0, 1fr));
   gap: calc(var(--u) * 12);
 }
 
@@ -163,7 +169,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
 }
@@ -183,7 +189,6 @@
   display: inline-flex;
   align-items: center;
   gap: calc(var(--u) * 8);
-  color: var(--show-live);
 }
 
 .ls-mode {
@@ -247,7 +252,7 @@
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: calc(var(--u) * 17);
+  font-size: calc(var(--u) * 18);
   color: var(--show-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -277,7 +282,7 @@
   gap: calc(var(--u) * 8);
   min-width: 0;
   overflow: hidden;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
 }
@@ -321,7 +326,7 @@
 
 .ls-onair-queue li.is-now {
   color: var(--show-text);
-  border-color: rgb(249 115 22 / 0.7);
+  border-color: rgb(230 235 245 / 0.35);
 }
 
 /* Hauptbereich */
@@ -502,7 +507,7 @@
   justify-content: space-between;
   gap: calc(var(--u) * 8);
   padding: 0 calc(var(--u) * 4);
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
 }
@@ -514,7 +519,7 @@
 
 .ls-list-live {
   font-weight: 600;
-  color: var(--show-live);
+  color: var(--show-muted);
 }
 
 .ls-live-rows,
@@ -581,7 +586,7 @@
 
 .ls-live-name small {
   margin-left: calc(var(--u) * 8);
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   font-weight: 500;
   color: var(--show-muted);
 }
@@ -606,7 +611,7 @@
   display: block;
   margin-top: calc(var(--u) * 4);
   font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   font-weight: 400;
   color: var(--show-muted);
 }
@@ -631,7 +636,7 @@
 }
 
 .ls-line-pos {
-  font-size: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 15);
   font-weight: 600;
   color: var(--show-dim);
 }
@@ -667,12 +672,14 @@
 
 .ls-line.is-pre .ls-line-pt {
   font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   font-weight: 400;
 }
 
-/* Spotlight-Dichte (showDensity.ts): mehr Live-Spieler, kleinere Zeilen, nie abgeschnitten. */
-.ls-spot.is-compact .ls-live-rows {
+/* Spotlight-Dichte (showDensity.ts, gegen die gemessene Spaltenhöhe): kleinere Fotos und weniger
+   Zeilenabstand, die Schrift bleibt über der Lesbarkeitsgrenze. */
+.ls-spot.is-compact .ls-live-rows,
+.ls-spot.is-tight .ls-live-rows {
   gap: calc(var(--u) * 4);
 }
 
@@ -693,25 +700,12 @@
   font-size: calc(var(--u) * 19);
 }
 
-.ls-spot.is-compact .ls-live-meta {
-  font-size: calc(var(--u) * 14);
-}
-
 .ls-spot.is-compact .ls-live-points {
   font-size: calc(var(--u) * 28);
 }
 
-.ls-spot.is-compact .ls-live-points small {
-  display: none;
-}
-
 .ls-spot.is-compact .ls-line {
-  font-size: calc(var(--u) * 16);
-  line-height: 1.65;
-}
-
-.ls-spot.is-tight .ls-live-rows {
-  gap: calc(var(--u) * 4);
+  line-height: 1.5;
 }
 
 .ls-spot.is-tight .ls-live-row {
@@ -730,11 +724,7 @@
 }
 
 .ls-spot.is-tight .ls-live-name {
-  font-size: calc(var(--u) * 17);
-}
-
-.ls-spot.is-tight .ls-live-meta {
-  font-size: calc(var(--u) * 13);
+  font-size: calc(var(--u) * 18);
 }
 
 .ls-spot.is-tight .ls-live-points {
@@ -746,12 +736,7 @@
 }
 
 .ls-spot.is-tight .ls-line {
-  font-size: calc(var(--u) * 14);
-  line-height: 1.6;
-}
-
-.ls-spot.is-tight .ls-line-pt {
-  font-size: calc(var(--u) * 17);
+  line-height: 1.3;
 }
 
 /* Konferenz */
@@ -796,7 +781,7 @@
   gap: calc(var(--u) * 8);
   min-height: calc(var(--u) * 18);
   overflow: hidden;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -832,7 +817,7 @@
 
 .ls-card-teamname {
   overflow: hidden;
-  font-size: calc(var(--u) * 13);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -866,9 +851,9 @@
 }
 
 .ls-card-live {
-  font-size: calc(var(--u) * 13);
+  font-size: calc(var(--u) * 15);
   font-weight: 600;
-  color: var(--show-live);
+  color: var(--show-muted);
 }
 
 .ls-chips {
@@ -895,6 +880,7 @@
 
 .ls-chip-no {
   font-size: calc(var(--u) * 24);
+  line-height: 1;
   font-weight: 700;
   text-align: center;
   color: var(--show-muted);
@@ -903,7 +889,7 @@
 .ls-chip-name {
   min-width: 0;
   overflow: hidden;
-  font-size: calc(var(--u) * 16);
+  font-size: calc(var(--u) * 18);
   font-weight: 600;
   line-height: 1.2;
   white-space: nowrap;
@@ -913,7 +899,7 @@
 .ls-chip-name small {
   display: block;
   overflow: hidden;
-  font-size: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 15);
   font-weight: 400;
   color: var(--show-muted);
   text-overflow: ellipsis;
@@ -926,6 +912,7 @@
 
 .ls-chip-pt {
   font-size: calc(var(--u) * 24);
+  line-height: 1;
   font-weight: 700;
 }
 
@@ -941,14 +928,14 @@
 }
 
 .ls-card-lines .ls-line {
-  grid-template-columns: calc(var(--u) * 32) calc(var(--u) * 28) minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--u) * 40) calc(var(--u) * 36) minmax(0, 1fr) auto;
   gap: calc(var(--u) * 4);
-  font-size: calc(var(--u) * 16);
-  line-height: 1.5;
+  font-size: calc(var(--u) * 18);
+  line-height: 1.44;
 }
 
 .ls-card-lines .ls-line-no {
-  font-size: calc(var(--u) * 15);
+  font-size: calc(var(--u) * 17);
 }
 
 .ls-card-lines .ls-line-pt {
@@ -956,24 +943,29 @@
 }
 
 .ls-card-lines .ls-line.is-pre .ls-line-pt {
-  font-size: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 15);
 }
 
 .ls-card-foot {
   margin-top: auto;
   padding-top: calc(var(--u) * 8);
   overflow: hidden;
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
   white-space: nowrap;
   text-overflow: ellipsis;
   border-top: 1px solid var(--show-line);
 }
 
-/* Karten-Dichte (showDensity.ts CARD_DENSITY_METRICS). */
-.ls-card.is-compact .ls-chip {
-  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 26) minmax(0, 1fr) auto;
+/* Karten-Dichte (showDensity.ts CARD_DENSITY_METRICS): erst Spalten weglassen, dann zweispaltig;
+   die Schrift bleibt bei 18 (Info) bzw. 15 (Meta). */
+.ls-card.is-compact .ls-chip,
+.ls-card.is-tight .ls-chip {
   padding: calc(var(--u) * 4) calc(var(--u) * 8) calc(var(--u) * 4) calc(var(--u) * 4);
+}
+
+.ls-card.is-compact .ls-chip {
+  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 28) minmax(0, 1fr) auto;
 }
 
 .ls-card.is-compact .ls-chip-photo {
@@ -981,23 +973,19 @@
   height: calc(var(--u) * 28);
 }
 
-.ls-card.is-compact .ls-chip-no,
-.ls-card.is-compact .ls-chip-pt {
-  font-size: calc(var(--u) * 21);
+.ls-card.is-compact .ls-chip-name small,
+.ls-card.is-tight .ls-chip-name small,
+.ls-card.is-compact .ls-card-lines .ls-line-pos {
+  display: none;
 }
 
-.ls-card.is-compact .ls-chip-name {
-  font-size: calc(var(--u) * 15);
+.ls-card.is-compact .ls-card-lines .ls-line {
+  grid-template-columns: calc(var(--u) * 36) minmax(0, 1fr) auto;
 }
 
 .ls-card.is-compact .ls-card-lines .ls-line,
 .ls-card.is-tight .ls-card-lines .ls-line {
-  font-size: calc(var(--u) * 14);
-  line-height: 1.35;
-}
-
-.ls-card.is-compact .ls-card-lines .ls-line-pt {
-  font-size: calc(var(--u) * 16);
+  line-height: 1.28;
 }
 
 .ls-card.is-tight .ls-card-team {
@@ -1007,7 +995,6 @@
 .ls-card.is-tight .ls-card-avatar {
   width: calc(var(--u) * 32);
   height: calc(var(--u) * 32);
-  font-size: calc(var(--u) * 12);
 }
 
 .ls-card.is-tight .ls-card-score {
@@ -1015,9 +1002,8 @@
 }
 
 .ls-card.is-tight .ls-chip {
-  grid-template-columns: calc(var(--u) * 22) calc(var(--u) * 22) minmax(0, 1fr) auto;
+  grid-template-columns: calc(var(--u) * 22) calc(var(--u) * 24) minmax(0, 1fr) auto;
   gap: calc(var(--u) * 4);
-  padding: calc(var(--u) * 4) calc(var(--u) * 8) calc(var(--u) * 4) calc(var(--u) * 4);
 }
 
 .ls-card.is-tight .ls-chip-photo {
@@ -1025,30 +1011,20 @@
   height: calc(var(--u) * 22);
 }
 
-.ls-card.is-tight .ls-chip-no,
-.ls-card.is-tight .ls-chip-pt {
-  font-size: calc(var(--u) * 18);
+.ls-card.is-tight .ls-chip-no {
+  font-size: calc(var(--u) * 21);
 }
 
-.ls-card.is-tight .ls-chip-name {
-  font-size: calc(var(--u) * 13);
+/* Zwei Spalten je Team: nur Nachname und Punkte bzw. Anstoßzeit. */
+.ls-card-lines.is-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: calc(var(--u) * 12);
 }
 
-.ls-card.is-tight .ls-chip-name small {
-  display: none;
-}
-
-.ls-card.is-tight .ls-card-lines .ls-line {
-  font-size: calc(var(--u) * 13);
-  line-height: 1.2;
-}
-
-.ls-card.is-tight .ls-card-lines .ls-line-no {
-  font-size: calc(var(--u) * 13);
-}
-
-.ls-card.is-tight .ls-card-lines .ls-line-pt {
-  font-size: calc(var(--u) * 14);
+.ls-card-lines.is-two-col .ls-line {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: calc(var(--u) * 4);
 }
 
 /* Rechte Spalte */
@@ -1077,12 +1053,12 @@
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
-  color: var(--show-text, #e6ebf5);
+  color: var(--show-text);
 }
 
 .ls-panel-sub {
   margin: 0 0 calc(var(--u) * 8);
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   color: var(--show-muted);
 }
 
@@ -1092,7 +1068,7 @@
   align-items: center;
   gap: calc(var(--u) * 8);
   padding: calc(var(--u) * 4) 0;
-  font-size: calc(var(--u) * 17);
+  font-size: calc(var(--u) * 18);
 }
 
 .ls-seed-no,
@@ -1118,7 +1094,7 @@
 }
 
 .ls-seed-mv {
-  font-size: calc(var(--u) * 14);
+  font-size: calc(var(--u) * 15);
   font-weight: 700;
   text-align: right;
   white-space: nowrap;
@@ -1134,7 +1110,7 @@
 
 .ls-seed-cut {
   margin: calc(var(--u) * 4) 0;
-  border-top: 1px dashed rgb(249 115 22 / 0.7);
+  border-top: 1px dashed rgb(230 235 245 / 0.24);
 }
 
 .ls-seeds.is-lent .ls-seed {
@@ -1181,14 +1157,15 @@
 .ls-event-body b {
   display: block;
   font-weight: 600;
+  font-size: calc(var(--u) * 18);
 }
 
 .ls-event-body span {
-  display: block;
+  display: -webkit-box;
   overflow: hidden;
   color: var(--show-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 /* Großer Tabellen-Moment */
@@ -1299,13 +1276,14 @@
 
 /* Tastenübersicht */
 .ls-help-layer {
+  /* Kann außerhalb der Bühne (ohne Size-Container) stehen: Einheit aus der Fensterhöhe. */
   --u: calc(100vh / 1080);
   position: fixed;
   inset: 0;
   z-index: 500;
   display: grid;
   place-items: center;
-  color: #e6ebf5;
+  color: var(--show-text);
   background: rgb(7 11 20 / 0.7);
 }
 
@@ -1314,7 +1292,7 @@
   max-width: 92vw;
   padding: calc(var(--u) * 32);
   font-size: max(12px, calc(var(--u) * 20));
-  background: #121a2b;
+  background: var(--show-surface);
   border: 1px solid rgb(230 235 245 / 0.16);
   border-radius: calc(var(--u) * 18);
 }
@@ -1354,12 +1332,17 @@
 
 .ls-help-row dt {
   display: flex;
+  align-items: center;
   gap: calc(var(--u) * 8);
+}
+
+.ls-help-sep {
+  color: var(--show-muted);
 }
 
 .ls-help-row dd {
   margin: 0;
-  color: #98a4bb;
+  color: var(--show-muted);
 }
 
 .ls-help kbd {
@@ -1367,12 +1350,12 @@
   min-width: 2em;
   place-items: center;
   padding: calc(var(--u) * 4) calc(var(--u) * 12);
-  font-family: 'Barlow Condensed', 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--num);
   font-size: 1em;
   font-weight: 600;
   line-height: 1.3;
-  color: #e6ebf5;
-  background: #1a2438;
+  color: var(--show-text);
+  background: var(--show-surface-2);
   border: 1px solid rgb(230 235 245 / 0.16);
   border-bottom-width: 3px;
   border-radius: calc(var(--u) * 8);
@@ -1635,8 +1618,8 @@
 }
 
 .ls-avatar-initials {
-  /* Mindestens 12 (Layout-Guide) auch in kleinen Rail-Avataren. */
-  font-size: max(40cqmin, calc(var(--u) * 12));
+  /* Nie unter 14 (Lesbarkeitsgrenze im Layout-Guide), auch in kleinen Rail-Avataren. */
+  font-size: max(40cqmin, calc(var(--u) * 14));
   font-weight: 700;
   letter-spacing: 0.02em;
   line-height: 1;
@@ -2123,11 +2106,13 @@
   flex-direction: column;
   min-height: calc(var(--u) * 380);
   overflow: hidden;
-  background: #0d1424;
+  background: var(--show-surface);
+  border: 1px solid rgb(230 235 245 / 0.16);
   border-radius: calc(var(--u) * 18);
   box-shadow: 0 calc(var(--u) * 24) calc(var(--u) * 64) rgb(0 0 0 / 0.5);
 }
 
+/* Volle Band-Kante oben in den Farben des Ereignisses (kein Seitenstreifen). */
 .ls-pi-stripe {
   flex: none;
   height: calc(var(--u) * 12);
@@ -2138,23 +2123,34 @@
 .ls-pi-body {
   display: grid;
   flex: 1 1 auto;
-  grid-template-columns: calc(var(--u) * 120) auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: calc(var(--u) * 32);
-  padding-right: calc(var(--u) * 32);
+  padding: 0 calc(var(--u) * 32);
 }
 
-.ls-pi-icon {
+.ls-pi-headrow {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 24);
+  min-width: 0;
+}
+
+.ls-pi-badge {
   display: grid;
-  align-self: stretch;
+  flex: none;
+  width: calc(var(--u) * 96);
+  height: calc(var(--u) * 96);
   place-items: center;
-  color: var(--pi-on-primary);
-  background: var(--pi-primary);
+  color: var(--pi-primary);
+  background: var(--show-surface-2);
+  border: 1px solid rgb(230 235 245 / 0.16);
+  border-radius: 50%;
 }
 
-.ls-pi-icon svg {
-  width: calc(var(--u) * 64);
-  height: calc(var(--u) * 64);
+.ls-pi-badge svg {
+  width: calc(var(--u) * 52);
+  height: calc(var(--u) * 52);
 }
 
 .ls-pi-media {
@@ -2223,7 +2219,7 @@
   overflow: hidden;
   font-size: calc(var(--u) * 30);
   line-height: 1.25;
-  color: #c6d0e3;
+  color: var(--ls-ink-2);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -2268,7 +2264,7 @@
 .ls-pi-counter-suffix {
   font-size: calc(var(--u) * 24);
   font-weight: 600;
-  color: #c6d0e3;
+  color: var(--ls-ink-2);
 }
 
 .ls-pi-track,
@@ -2369,7 +2365,7 @@
   position: absolute;
   bottom: calc(var(--u) * 52);
   font-size: calc(var(--u) * 22);
-  color: #c6d0e3;
+  color: var(--ls-ink-2);
 }
 
 .ls-pi-bars {
@@ -3175,7 +3171,7 @@
 }
 
 .ls-size-compact .ls-rail {
-  grid-template-columns: calc(var(--u) * 260) repeat(var(--tiles, 5), calc(var(--u) * 300));
+  grid-template-columns: calc(var(--u) * 280) repeat(var(--tiles, 5), calc(var(--u) * 300));
   overflow-x: auto;
 }
 

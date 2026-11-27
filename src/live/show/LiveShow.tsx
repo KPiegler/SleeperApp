@@ -186,7 +186,7 @@ export function LiveShow({
 
               {gameStripEnabled && <NflStrip games={model.games} />}
 
-              <PlayoffTable moment={playoffMoment} standings={model.standings} playoffTeams={model.playoffTeams} />
+              <PlayoffTable moment={playoffMoment} standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} />
 
               {phase === 'live' && (
                 <InsertLayer

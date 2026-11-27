@@ -119,10 +119,13 @@ export function PlayoffTable({
   moment,
   standings,
   playoffTeams,
+  sharedLayout,
 }: {
   moment: PlayoffMoment | null;
   standings: ShowStandingRow[];
   playoffTeams: number;
+  /** Übergänge-Feature: aus = Tabelle blendet nur ein, Zeilen fliegen nicht. */
+  sharedLayout: boolean;
 }) {
   const byId = new Map(standings.map((row) => [row.rosterId, row]));
   const order = moment ? (moment.stage === 'grow' ? moment.change.previousOrder : moment.change.nextOrder) : [];
@@ -146,7 +149,7 @@ export function PlayoffTable({
                       row={row}
                       seed={index + 1}
                       out={index >= playoffTeams}
-                      shared
+                      shared={sharedLayout}
                       delay={move !== 0 ? index * ROW_STAGGER_SEC : 0}
                       className={`ls-seed ls-table-row ${move > 0 ? 'is-climber' : move < 0 ? 'is-faller' : ''}`}
                     >

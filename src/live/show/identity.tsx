@@ -25,12 +25,12 @@ export const layoutIds = {
 export type IdentityHost = 'rail' | 'spotlight' | 'card';
 
 /**
- * Das Matchup der Regie gehört dem Spotlight bzw. in der Konferenz seiner Karte ("gleich im
- * Spotlight"); alle anderen bleiben in der Rail. So morpht beim Wechsel genau das, was man verfolgt.
+ * In der Konferenz trägt jede Karte die Identität ihres Matchups (jede Karte kann per Klick ins
+ * Spotlight morphen). Im Spotlight trägt der Kopf das fokussierte Matchup, alle anderen die Rail.
  */
 export function identityHost(matchupId: number, view: DirectorView, focusedMatchupId: number | null): IdentityHost {
-  if (matchupId !== focusedMatchupId) return 'rail';
-  return view === 'conference' ? 'card' : 'spotlight';
+  if (view === 'conference') return 'card';
+  return matchupId === focusedMatchupId ? 'spotlight' : 'rail';
 }
 
 export interface IdentityState {
