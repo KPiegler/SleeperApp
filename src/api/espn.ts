@@ -4,14 +4,29 @@ const ATHLETES_BASE = 'https://site.web.api.espn.com/apis/common/v3/sports/footb
 export interface EspnSituation {
   isRedZone?: boolean;
   possession?: string;
+  downDistanceText?: string;
+  yardsToEndzone?: number;
+}
+
+export interface EspnCompetitor {
+  id?: string;
+  homeAway?: 'home' | 'away';
+  score?: string;
+  team: { abbreviation: string; color?: string; alternateColor?: string };
 }
 
 export interface EspnScoreboardEvent {
   id: string;
-  status: { type: { state: 'pre' | 'in' | 'post' } };
+  date?: string;
+  status: {
+    displayClock?: string;
+    period?: number;
+    type: { state: 'pre' | 'in' | 'post'; shortDetail?: string };
+  };
   competitions: Array<{
-    competitors: Array<{ id?: string; team: { abbreviation: string } }>;
+    competitors: EspnCompetitor[];
     situation?: EspnSituation;
+    broadcasts?: Array<{ names?: string[] }>;
   }>;
 }
 
@@ -20,11 +35,26 @@ export interface EspnScoreboard {
   events: EspnScoreboardEvent[];
 }
 
+export interface EspnFieldPosition {
+  yardsToEndzone?: number;
+  downDistanceText?: string;
+  team?: { id?: string };
+}
+
 export interface EspnPlay {
   id: string;
   type: { text: string };
   text: string;
   statYardage?: number;
+  sequenceNumber?: string;
+  wallclock?: string;
+  period?: { number: number };
+  clock?: { displayValue: string };
+  homeScore?: number;
+  awayScore?: number;
+  scoringPlay?: boolean;
+  start?: EspnFieldPosition;
+  end?: EspnFieldPosition;
 }
 
 export interface EspnScoringPlay extends EspnPlay {
@@ -33,7 +63,10 @@ export interface EspnScoringPlay extends EspnPlay {
 
 export interface EspnSummary {
   scoringPlays?: EspnScoringPlay[];
-  drives?: { previous?: Array<{ plays: EspnPlay[] }> };
+  drives?: {
+    previous?: Array<{ team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] }>;
+    current?: { team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] };
+  };
 }
 
 export interface EspnGamelogEvent {
@@ -45,8 +78,10 @@ export interface EspnGamelog {
   events: Record<string, EspnGamelogEvent>;
 }
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function getJSON<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!res.ok) {
     throw new Error(`ESPN API Fehler ${res.status} bei ${url}`);
   }

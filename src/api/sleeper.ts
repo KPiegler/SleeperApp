@@ -15,8 +15,12 @@ import type {
 const BASE = 'https://api.sleeper.app/v1';
 const PROJECTIONS_BASE = 'https://api.sleeper.app/projections/nfl';
 
-async function getJSON<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+const REQUEST_TIMEOUT_MS = 10_000;
+/** Die komplette Spielerliste ist mehrere MB groß - eigener, großzügiger Timeout. */
+const ALL_PLAYERS_TIMEOUT_MS = 120_000;
+
+async function getJSON<T>(url: string, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) {
     throw new Error(`Sleeper API Fehler ${res.status} bei ${url}`);
   }
@@ -42,5 +46,5 @@ export const sleeper = {
     getJSON<WeekStats>(`${BASE}/stats/nfl/regular/${season}/${week}`),
   getProjections: (season: string, week: number) =>
     getJSON<SleeperProjection[]>(`${PROJECTIONS_BASE}/${season}/${week}?season_type=regular`),
-  getAllPlayers: () => getJSON<Record<string, SleeperPlayerRaw>>(`${BASE}/players/nfl`),
+  getAllPlayers: () => getJSON<Record<string, SleeperPlayerRaw>>(`${BASE}/players/nfl`, ALL_PLAYERS_TIMEOUT_MS),
 };
