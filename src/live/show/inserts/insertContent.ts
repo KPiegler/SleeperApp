@@ -100,7 +100,7 @@ function findSide(model: ShowModel, rosterId: number | undefined): { side: ShowS
   return null;
 }
 
-export function sideImageUrl(side: ShowSide, ownerMedia: Map<number, OwnerMedia>, ownerWalkup: boolean): string | null {
+function sideImageUrl(side: ShowSide, ownerMedia: Map<number, OwnerMedia>, ownerWalkup: boolean): string | null {
   if (ownerWalkup) {
     return ownerMedia.get(side.rosterId)?.imageUrl ?? side.ownerPhotoUrl ?? side.avatarUrl;
   }

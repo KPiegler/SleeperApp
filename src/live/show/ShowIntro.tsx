@@ -15,7 +15,7 @@ const STAGE_START: Record<IntroStage, number> = { league: 0, week: 1.9, matchups
 const MATCHUP_STAGGER_SEC = 0.32;
 const MATCHUP_HOLD_SEC = 1.5;
 
-export function introTotalSeconds(matchupCount: number): number {
+function introTotalSeconds(matchupCount: number): number {
   return STAGE_START.matchups + matchupCount * MATCHUP_STAGGER_SEC + MATCHUP_HOLD_SEC;
 }
 
@@ -41,7 +41,7 @@ function LeagueStage({ model, reduce }: { model: ShowModel; reduce: boolean }) {
   return (
     <motion.div
       className="ls-intro-stage ls-intro-league"
-      exit={reduce ? { opacity: 0 } : { opacity: 0, transform: 'scale(1.08)', filter: 'blur(8px)' }}
+      exit={reduce ? { opacity: 0 } : { opacity: 0, transform: 'scale(1.08)' }}
       transition={{ duration: 0.35 }}
     >
       <motion.div
@@ -100,8 +100,8 @@ function WeekStage({ model, reduce }: { model: ShowModel; reduce: boolean }) {
         </motion.span>
         <motion.span
           className="ls-intro-week-number"
-          initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'scale(2.6) skewX(-8deg)', filter: 'blur(18px)' }}
-          animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'scale(1) skewX(-8deg)', filter: 'blur(0px)' }}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'scale(2.6) skewX(-8deg)' }}
+          animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'scale(1) skewX(-8deg)' }}
           transition={{ delay: 0.25, duration: 0.45, ease: EASE_SLAM }}
         >
           {model.week}
@@ -226,9 +226,12 @@ export function ShowIntro({ model, onDone }: { model: ShowModel; onDone: () => v
       exit={
         reduce
           ? { opacity: 0, transition: { duration: 0.4 } }
-          : { clipPath: 'polygon(120% 0, 120% 0, 135% 100%, 135% 100%)', transition: { duration: 0.75, ease: EASE_IN_OUT } }
+          : {
+              // Clip nur während des Exits: ein dauerhaftes clip-path auf der Vollbildfläche kostet jeden Frame einen Repaint.
+              clipPath: ['polygon(-20% 0, 120% 0, 135% 100%, -5% 100%)', 'polygon(120% 0, 120% 0, 135% 100%, 135% 100%)'],
+              transition: { duration: 0.75, ease: EASE_IN_OUT },
+            }
       }
-      style={{ clipPath: reduce ? undefined : 'polygon(-20% 0, 120% 0, 135% 100%, -5% 100%)' }}
       transition={{ duration: 0.3 }}
     >
       <div className="ls-intro-backdrop" aria-hidden="true">

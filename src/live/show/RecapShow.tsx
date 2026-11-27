@@ -216,7 +216,7 @@ function SlideBody({ slide, model, players, reduce }: { slide: RecapSlide; model
     case 'biggestSwing':
       return <SwingSlide slide={slide} />;
     case 'playoffPicture':
-      return <PlayoffRace standings={slide.standings} playoffTeams={slide.playoffTeams} variant="spotlight" />;
+      return <PlayoffRace standings={slide.standings} playoffTeams={slide.playoffTeams} variant="spotlight" showLiveStatus={false} />;
     case 'records':
       return (
         <EventListSlide
@@ -280,7 +280,7 @@ export function RecapShow({
 
   return (
     <motion.div
-      className="ls-recap"
+      className={`ls-recap ${slide.kind === 'outro' ? 'is-outro' : ''}`}
       onClick={advance}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
@@ -305,7 +305,7 @@ export function RecapShow({
           exit={
             reduce
               ? { opacity: 0, transition: { duration: 0.3 } }
-              : { opacity: 0, clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.4, ease: EASE_IN } }
+              : { opacity: 0, clipPath: ['inset(0 0 0 0%)', 'inset(0 0 0 100%)'], transition: { duration: 0.4, ease: EASE_IN } }
           }
         >
           {slide.kind !== 'outro' && (

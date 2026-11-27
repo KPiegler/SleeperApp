@@ -87,18 +87,12 @@ function useSpotlightRotation({
   };
 }
 
-function StatusBadges({ model, showStale }: { model: ShowModel; showStale: boolean }) {
-  const { status } = model;
+function StaleBadge({ status }: { status: ShowModel['status'] }) {
   return (
-    <span className="ls-badges">
-      {status.source === 'sim' && <span className="ls-badge ls-badge-sim">Simulation</span>}
-      {showStale && status.stale && (
-        <span className="ls-badge ls-badge-stale" role="status">
-          <span aria-hidden="true">⚠</span>
-          {status.lastUpdated != null ? `Stand ${formatClock(status.lastUpdated)}` : 'Keine Daten'} · keine Verbindung
-        </span>
-      )}
-    </span>
+    <div className="ls-stale" role="status">
+      <span aria-hidden="true">⚠</span>
+      {status.lastUpdated != null ? `Stand ${formatClock(status.lastUpdated)}` : 'Keine Daten'} · keine Verbindung
+    </div>
   );
 }
 
@@ -186,7 +180,7 @@ export function LiveShow({
                     {model.dayFinished ? 'Final' : 'Live'}
                   </span>
                 </span>
-                <StatusBadges model={model} showStale={features.isEnabled('staleBadge')} />
+                {model.status.source === 'sim' && <span className="ls-badge-sim">Simulation</span>}
               </span>
             </div>
             <ScoreRail matchups={model.matchups} activeMatchupId={spotlightMatchup?.matchupId ?? null} onSelect={select} />
@@ -247,6 +241,7 @@ export function LiveShow({
             )}
           </AnimatePresence>
 
+          {features.isEnabled('staleBadge') && model.status.stale && <StaleBadge status={model.status} />}
           {simControls && <div className="ls-sim-bar">{simControls}</div>}
           <button type="button" className="ls-exit" onClick={onExit} aria-label="Show beenden">
             ✕

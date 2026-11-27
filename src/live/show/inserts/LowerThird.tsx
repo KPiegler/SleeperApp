@@ -31,7 +31,7 @@ export function LowerThird({ content, durationSec }: { content: InsertContent; d
       exit={
         reduce
           ? { opacity: 0, transition: { duration: 0.3 } }
-          : { clipPath: 'inset(0 100% 0 0)', opacity: 0.6, transition: { duration: 0.35, ease: EASE_IN } }
+          : { clipPath: ['inset(0 0% 0 0)', 'inset(0 100% 0 0)'], opacity: 0.6, transition: { duration: 0.35, ease: EASE_IN } }
       }
     >
       <motion.div

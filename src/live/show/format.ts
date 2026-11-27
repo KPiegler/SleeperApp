@@ -12,10 +12,6 @@ export function formatProjection(value: number): string {
   return projectionFormatter.format(value);
 }
 
-export function formatSignedPoints(value: number): string {
-  return `${value > 0 ? '+' : ''}${pointsFormatter.format(value)}`;
-}
-
 export function formatClock(timestamp: number): string {
   return clockFormatter.format(new Date(timestamp));
 }
@@ -71,7 +67,7 @@ function relativeLuminance(hex: string): number {
   return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
 }
 
-export function isDarkColor(hex: string): boolean {
+function isDarkColor(hex: string): boolean {
   return relativeLuminance(hex) < 0.08;
 }
 

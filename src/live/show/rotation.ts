@@ -25,12 +25,28 @@ const LIVE_PLAYERS_SATURATION = 6;
 const CLOSENESS_SHARE = 0.65;
 export const STANDINGS_DWELL_SEC = 14;
 
+/** Anteil der Starter, die schon gespielt haben oder gerade spielen; ohne Zählung voll gewertet. */
+function playedShare(matchup: ShowMatchup): number {
+  let started = 0;
+  let total = 0;
+  for (const side of matchup.sides) {
+    if (!side) continue;
+    started += side.playersLeft.live + side.playersLeft.done;
+    total += side.playersLeft.pre + side.playersLeft.live + side.playersLeft.done;
+  }
+  return total > 0 ? started / total : 1;
+}
+
+/** Vor Kickoff ist jedes Matchup ein Münzwurf: Spannung zählt erst mit dem Spielverlauf voll. */
+const MIN_CLOSENESS_FACTOR = 0.35;
+
 /** 0..1: wie sehr ein Matchup das Spotlight verdient. Enge Spiele zählen mehr als reine Live-Action. */
 export function spotlightWeight(matchup: ShowMatchup): number {
   if (matchup.finished || matchup.sides[1] == null) return 0;
   const closeness = Math.min(Math.max(matchup.closeness, 0), 1);
+  const progressFactor = MIN_CLOSENESS_FACTOR + (1 - MIN_CLOSENESS_FACTOR) * playedShare(matchup);
   const action = Math.min(matchup.livePlayers, LIVE_PLAYERS_SATURATION) / LIVE_PLAYERS_SATURATION;
-  return CLOSENESS_SHARE * closeness + (1 - CLOSENESS_SHARE) * action;
+  return CLOSENESS_SHARE * closeness * progressFactor + (1 - CLOSENESS_SHARE) * action;
 }
 
 export function dwellSeconds(matchup: ShowMatchup, params: RotationParams): number {

@@ -2,9 +2,9 @@ import { useEffect, useState, type RefObject } from 'react';
 
 export type ShowSizeClass = 'xl' | 'wide' | 'compact';
 
-export const SIZE_BREAKPOINTS = { xl: 1600, wide: 1100 } as const;
+const SIZE_BREAKPOINTS = { xl: 1600, wide: 1100 } as const;
 
-export function sizeClassFor(width: number): ShowSizeClass {
+function sizeClassFor(width: number): ShowSizeClass {
   if (width >= SIZE_BREAKPOINTS.xl) return 'xl';
   if (width >= SIZE_BREAKPOINTS.wide) return 'wide';
   return 'compact';

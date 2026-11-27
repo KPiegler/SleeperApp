@@ -20,8 +20,6 @@ export type RecapSlide =
   | { kind: 'exPlayer'; events: LiveEventOf<'exPlayer'>[] }
   | { kind: 'outro'; leagueName: string; week: number };
 
-export type RecapSlideKind = RecapSlide['kind'];
-
 const MAX_LIST_EVENTS = 3;
 
 export function matchupResult(matchup: ShowMatchup): MatchupResult | null {

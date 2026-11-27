@@ -25,10 +25,13 @@ export function PlayoffRace({
   standings,
   playoffTeams,
   variant,
+  showLiveStatus = true,
 }: {
   standings: ShowStandingRow[];
   playoffTeams: number;
   variant: 'panel' | 'spotlight';
+  /** "führt"/"hinten" nur während der Spiele; im Recap ist der Tag vorbei. */
+  showLiveStatus?: boolean;
 }) {
   const rows = standings.slice().sort((left, right) => left.seed - right.seed);
   return (
@@ -48,14 +51,12 @@ export function PlayoffRace({
             >
               <span className="ls-race-seed">{row.seed}</span>
               <TeamAvatar className="ls-race-avatar" name={row.teamName} imageUrl={row.avatarUrl} accent={fantasyAccent(row.rosterId)} />
-              <span className="ls-race-name">
-                {row.teamName}
-                {row.winningNow != null && (
-                  <span className={`ls-race-now ${row.winningNow ? 'is-winning' : 'is-trailing'}`}>
-                    {row.winningNow ? 'führt' : 'liegt hinten'}
-                  </span>
-                )}
-              </span>
+              <span className="ls-race-name">{row.teamName}</span>
+              {showLiveStatus && row.winningNow != null ? (
+                <span className={`ls-race-now ${row.winningNow ? 'is-winning' : 'is-trailing'}`}>{row.winningNow ? 'führt' : 'hinten'}</span>
+              ) : (
+                <span />
+              )}
               <span className="ls-race-record">
                 {row.wins}-{row.losses}
                 {row.ties > 0 ? `-${row.ties}` : ''}

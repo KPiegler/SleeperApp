@@ -19,7 +19,7 @@ import type {
  * Playoff-Linie und je ein Event jedes Typs. Deterministisch, damit Screenshots vergleichbar bleiben.
  */
 
-export const MOCK_NOW = Date.UTC(2026, 11, 13, 20, 42);
+const MOCK_NOW = Date.UTC(2026, 11, 13, 20, 42);
 
 interface PoolPlayer {
   first: string;
@@ -417,11 +417,14 @@ function buildMatchups(games: ShowGame[]): ShowMatchup[] {
         kelce.gameClock = 'Q3 4:12';
         kelce.redZone = RED_ZONE.KC;
       }
+      // Bombers knapp dahinter: ihre Punkte so skalieren, dass die Knights mit 2,60 führen.
       const firstTotal = firstStarters.reduce((sum, player) => sum + player.points, 0);
       const secondTotal = secondStarters.reduce((sum, player) => sum + player.points, 0);
-      const adjustable = secondStarters.find((player) => player.status === 'live') ?? secondStarters[1];
-      adjustable.points = Math.max(0, Math.round((adjustable.points + firstTotal - secondTotal - 2.6) * 100) / 100);
-      adjustable.statLine = statLineFor(adjustable.position as PoolPlayer['position'], adjustable.points, random);
+      const factor = secondTotal > 0 ? (firstTotal - 2.6) / secondTotal : 1;
+      for (const player of secondStarters) {
+        player.points = Math.round(player.points * factor * 100) / 100;
+        player.statLine = statLineFor(player.position as PoolPlayer['position'], player.points, random);
+      }
     }
 
     const first = buildSide(TEAMS[firstIndex], firstStarters);
@@ -483,7 +486,7 @@ function minutesAgo(minutes: number): number {
 }
 
 /** Je ein Event jedes Typs, neueste zuerst; Basis für Timeline, Recap und die Insert-Buttons. */
-export function buildMockEvents(): LiveEvent[] {
+function buildMockEvents(): LiveEvent[] {
   return [
     {
       id: 'td-kelce-q3', type: 'touchdown', priority: 100, style: 'takeover', occurredAt: minutesAgo(1),

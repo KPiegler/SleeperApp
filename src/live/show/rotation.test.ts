@@ -58,6 +58,18 @@ describe('spotlightWeight / dwellSeconds', () => {
     expect(dwellSeconds(close, params)).toBeGreaterThan(dwellSeconds(busy, params));
   });
 
+  it('wertet die Spannung eines noch nicht begonnenen Matchups ab (Münzwurf vor Kickoff)', () => {
+    const notStarted = matchup(1, { closeness: 1, livePlayers: 0 });
+    notStarted.sides.forEach((candidate) => {
+      if (candidate) candidate.playersLeft = { pre: 10, live: 0, done: 0 };
+    });
+    const tightLive = matchup(2, { closeness: 0.7, livePlayers: 0 });
+    tightLive.sides.forEach((candidate) => {
+      if (candidate) candidate.playersLeft = { pre: 2, live: 4, done: 4 };
+    });
+    expect(spotlightWeight(tightLive)).toBeGreaterThan(spotlightWeight(notStarted));
+  });
+
   it('behandelt beendete Matchups und Spielfrei mit Gewicht 0', () => {
     expect(spotlightWeight(matchup(1, { finished: true, closeness: 1, livePlayers: 5 }))).toBe(0);
     expect(spotlightWeight(matchup(2, { sides: [side(3), null], closeness: 1 }))).toBe(0);

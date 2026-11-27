@@ -9,7 +9,10 @@ function RailSide({ side, accent, leading }: { side: ShowSide; accent: string; l
   return (
     <div className={`ls-rail-side ${leading ? 'is-leading' : ''} ${scoring ? 'is-scoring' : ''}`}>
       <TeamAvatar className="ls-rail-avatar" name={side.teamName} imageUrl={side.avatarUrl ?? side.ownerPhotoUrl} accent={accent} />
-      <span className="ls-rail-name">{side.teamName}</span>
+      {/* Owner-Namen statt Teamnamen: kurz, und auf der Party kennt jeder die Leute. */}
+      <span className="ls-rail-name" title={side.teamName}>
+        {side.ownerName}
+      </span>
       <AnimatedNumber className="ls-rail-score" value={side.points} />
     </div>
   );

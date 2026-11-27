@@ -29,8 +29,8 @@ const letterContainer: Variants = {
 };
 
 const letterVariants: Variants = {
-  hidden: { opacity: 0, scale: 2.2, filter: 'blur(14px)', y: '-8%' },
-  show: { opacity: 1, scale: 1, filter: 'blur(0px)', y: '0%', transition: { duration: 0.42, ease: EASE_SLAM } },
+  hidden: { opacity: 0, scale: 2.2, y: '-8%' },
+  show: { opacity: 1, scale: 1, y: '0%', transition: { duration: 0.42, ease: EASE_SLAM } },
 };
 
 const reducedLetterVariants: Variants = {
@@ -117,7 +117,7 @@ export function TakeoverInsert({ content }: { content: InsertContent }) {
       exit={
         reduce
           ? { opacity: 0, transition: { duration: 0.35 } }
-          : { clipPath: 'inset(0 0 0 100%)', transition: { duration: 0.5, ease: EASE_IN } }
+          : { clipPath: ['inset(0 0 0 0%)', 'inset(0 0 0 100%)'], transition: { duration: 0.5, ease: EASE_IN } }
       }
     >
       <motion.div className="ls-to-dim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }} />
@@ -138,14 +138,14 @@ export function TakeoverInsert({ content }: { content: InsertContent }) {
           />
           <motion.div
             className="ls-to-sweep"
-            initial={{ transform: 'translateX(-60%) skewX(-20deg)', opacity: 0.9 }}
-            animate={{ transform: 'translateX(260%) skewX(-20deg)', opacity: 0.9 }}
+            initial={{ transform: 'translateX(-120%) skewX(-20deg)' }}
+            animate={{ transform: 'translateX(560%) skewX(-20deg)' }}
             transition={{ delay: BEAT.sweep, duration: 0.7, ease: EASE_OUT }}
           />
           <motion.div
             className="ls-to-sweep ls-to-sweep-late"
-            initial={{ transform: 'translateX(-60%) skewX(-20deg)' }}
-            animate={{ transform: 'translateX(260%) skewX(-20deg)' }}
+            initial={{ transform: 'translateX(-120%) skewX(-20deg)' }}
+            animate={{ transform: 'translateX(560%) skewX(-20deg)' }}
             transition={{ delay: BEAT.secondSweep, duration: 0.9, ease: EASE_OUT }}
           />
         </>
@@ -249,11 +249,11 @@ export function TakeoverInsert({ content }: { content: InsertContent }) {
             </>
           ) : (
             <>
-              <span className="ls-to-name">{isFinal ? content.headline : content.fantasy?.teamName ?? content.headline}</span>
+              <span className="ls-to-name">
+                {isFinal ? (content.person ? `MVP ${content.person.name}` : content.fantasy?.teamName) : content.fantasy?.teamName ?? content.headline}
+              </span>
               <span className="ls-to-meta">
-                <span className="ls-to-detail">
-                  {isFinal && content.person ? `MVP ${content.person.name} · ${content.detail}` : content.detail}
-                </span>
+                <span className="ls-to-detail">{content.detail}</span>
               </span>
             </>
           )}

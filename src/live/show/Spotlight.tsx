@@ -213,7 +213,8 @@ export function SpotlightStage({
           className="ls-spot-pane"
           style={{ zIndex: layerRef.current.layer }}
           initial={wipe ? { clipPath: wipePolygon(0) } : { opacity: 0 }}
-          animate={wipe ? { clipPath: wipePolygon(135) } : { opacity: 1 }}
+          // Nach dem Wisch das Clip entfernen, sonst zahlt jede Live-Animation im Pane einen Repaint.
+          animate={wipe ? { clipPath: wipePolygon(135), transitionEnd: { clipPath: 'none' } } : { opacity: 1 }}
           exit={{ opacity: 0, transition: { delay: wipe ? WIPE_DURATION : 0.25, duration: 0.01 } }}
           transition={wipe ? { duration: WIPE_DURATION, ease: EASE_IN_OUT } : { duration: 0.35 }}
         >

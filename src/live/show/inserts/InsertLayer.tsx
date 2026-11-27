@@ -6,7 +6,7 @@ import { describeInsert, type InsertContext } from './insertContent';
 import { LowerThird } from './LowerThird';
 import { TakeoverInsert } from './TakeoverInsert';
 
-export const DEFAULT_INSERT_SECONDS = { takeover: 7, lowerThird: 6, cornerBug: 5.5 } as const;
+const DEFAULT_INSERT_SECONDS = { takeover: 7, lowerThird: 6, cornerBug: 5.5 } as const;
 
 export function insertDurationSec(event: LiveEvent, touchdownSec: number): number {
   if (event.type === 'touchdown') return touchdownSec;

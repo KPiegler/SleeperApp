@@ -17,6 +17,7 @@ import { LeagueSearch } from './pages/LeagueSearch';
 
 // Show-Ansicht (inkl. Animations-Bibliothek) nur laden, wenn sie geöffnet wird.
 const LiveShowPage = lazy(() => import('./pages/LiveShowPage').then((module) => ({ default: module.LiveShowPage })));
+const ShowPreview = lazy(() => import('./live/show/ShowPreview').then((module) => ({ default: module.ShowPreview })));
 const WatchpartySettings = lazy(() =>
   import('./pages/WatchpartySettings').then((module) => ({ default: module.WatchpartySettings })),
 );
@@ -56,6 +57,14 @@ function AppShell() {
               element={
                 <Suspense fallback={<LoadingState label="Lade Live-Show…" />}>
                   <LiveShowPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/live-show/preview"
+              element={
+                <Suspense fallback={<LoadingState label="Lade Vorschau…" />}>
+                  <ShowPreview />
                 </Suspense>
               }
             />
