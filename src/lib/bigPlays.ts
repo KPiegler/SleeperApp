@@ -38,7 +38,18 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
   const seen = new Set<string>();
   const plays: BigPlay[] = [];
 
-  const allPlays: EspnPlay[] = [...(summary.scoringPlays ?? []), ...(summary.drives?.previous?.flatMap((d) => d.plays) ?? [])];
+  // Drive-Plays zuerst (sie tragen die sequenceNumber), inklusive laufendem Drive - sonst erscheint
+  // ein langer Catch erst nach Drive-Ende. Scoring-Plays (ohne sequenceNumber) nur ergänzend, falls
+  // ein Play in den Drives fehlt; danach in Spielreihenfolge sortieren.
+  const drivePlays: EspnPlay[] = [
+    ...(summary.drives?.previous?.flatMap((d) => d.plays) ?? []),
+    ...(summary.drives?.current?.plays ?? []),
+  ];
+  const driveIds = new Set(drivePlays.map((p) => p.id));
+  const sequenceOf = (p: EspnPlay) => (p.sequenceNumber ? Number(p.sequenceNumber) : Number.MAX_SAFE_INTEGER);
+  const allPlays: EspnPlay[] = [...drivePlays, ...(summary.scoringPlays ?? []).filter((p) => !driveIds.has(p.id))].sort(
+    (a, b) => sequenceOf(a) - sequenceOf(b),
+  );
 
   for (const play of allPlays) {
     if (seen.has(play.id)) continue;
