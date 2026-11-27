@@ -25,7 +25,14 @@ export interface LiveFeed {
   getProjections(season: string, week: number): Promise<SleeperProjection[]>;
   getScoreboard(params: ScoreboardParams): Promise<EspnScoreboard>;
   getSummary(eventId: string): Promise<EspnSummary>;
+  /**
+   * Optional: Push-Quelle meldet neue Daten, damit nicht bis zum nächsten Intervall gewartet wird.
+   * `stats` = Sleeper-Matchups/Stats neu abfragen, `plays` = Spielgeschehen (ESPN) neu abfragen.
+   */
+  subscribe?(listener: (change: FeedChange) => void): () => void;
 }
+
+export type FeedChange = 'stats' | 'plays';
 
 /** Spieltag, den die Watchparty anzeigt (Live: aus Sleepers NFL-State, Simulation: aus der Aufzeichnung). */
 export interface FeedWeek {

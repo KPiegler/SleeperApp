@@ -1,4 +1,4 @@
-export type FeatureCategory = 'alerts' | 'storylines' | 'layout' | 'motion' | 'sound' | 'simulation';
+export type FeatureCategory = 'alerts' | 'storylines' | 'layout' | 'motion' | 'sound' | 'data' | 'simulation';
 
 export const CATEGORY_LABELS: Record<FeatureCategory, { title: string; description: string }> = {
   alerts: { title: 'Alerts', description: 'Einblendungen, wenn im Spiel etwas passiert.' },
@@ -6,6 +6,7 @@ export const CATEGORY_LABELS: Record<FeatureCategory, { title: string; descripti
   layout: { title: 'Layout', description: 'Aufbau der Show-Ansicht für Beamer, Monitor und Laptop.' },
   motion: { title: 'Motion', description: 'Animationen, Intro und Übergänge.' },
   sound: { title: 'Sound', description: 'Töne bei Touchdowns und Alerts, eigene Einlaufmusik pro Team.' },
+  data: { title: 'Daten', description: 'Woher die Show ihre Live-Daten bekommt.' },
   simulation: { title: 'Simulation', description: 'Vergangenen Spieltag abspielen, um alles ohne laufende Spiele zu testen.' },
 };
 
@@ -342,6 +343,18 @@ export const FEATURES = [
     defaultEnabled: true,
     params: [{ key: 'volume', label: 'Lautstärke', type: 'number', default: 60, min: 0, max: 100, step: 5, unit: '%' }],
     previewScenario: 'leadChange',
+  },
+  // Daten
+  {
+    id: 'liveSocket',
+    category: 'data',
+    title: 'Echtzeit-Daten (Sleeper-Socket)',
+    description:
+      'Punkte und Stats kommen per Push über Sleepers eigenen Live-Kanal statt nur per Abfrage alle 15 s. Aus: reines Polling. Fällt der Socket aus, übernimmt automatisch das Polling.',
+    example: 'Ein Catch zählt nach 1-2 s auf dem Screen statt nach bis zu 1-10 min (Sleeper-REST ist im CDN gecacht).',
+    howToTest: 'Während eines laufenden NFL-Spiels einschalten und Punkte mit der Sleeper-App vergleichen. Wirkt nicht in der Simulation.',
+    defaultEnabled: true,
+    params: [],
   },
   // Simulation
   {

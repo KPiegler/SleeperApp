@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { espn } from '../../api/espn';
 import { sleeper } from '../../api/sleeper';
+import { connectSleeperLiveSocket } from '../../api/sleeperSocket';
 import { getPlayersFor } from '../../api/playersCache';
 import { useLeagueData } from '../../context/LeagueDataContext';
 import { buildRecording } from '../sim/recording';
@@ -10,6 +11,8 @@ import { createSimFeed } from '../sim/simFeed';
 import type { SimFeed } from '../sim/simFeed';
 import { getParam, isEnabled, useFeatureSettings } from '../settings/store';
 import { realFeed } from './realFeed';
+import { createSocketFeed } from './socketFeed';
+import type { SocketFeed } from './socketFeed';
 import type { FeedWeek, LiveFeed } from './types';
 
 /** Startpunkt der Simulation: kurz vor dem ersten Sonntagsspiel (Donnerstagsspiel ist dann schon vorbei). */
@@ -135,6 +138,21 @@ export function useShowFeed(): ShowFeedState {
     sim?.clock.setSpeed(speed);
   }, [sim, speed]);
 
+  // Live: Sleeper-Socket als Push-Quelle über dem REST-Polling (abschaltbar, Polling bleibt Fallback).
+  const socketEnabled = !simEnabled && isEnabled('liveSocket');
+  const leagueSeason = league?.season;
+  const scoring = league?.scoring_settings;
+  const [socketFeed, setSocketFeed] = useState<SocketFeed | null>(null);
+  useEffect(() => {
+    if (!socketEnabled || !leagueSeason || !scoring) return;
+    const created = createSocketFeed({ base: realFeed, socket: connectSleeperLiveSocket(), season: leagueSeason, scoring });
+    setSocketFeed(created);
+    return () => {
+      created.close();
+      setSocketFeed(null);
+    };
+  }, [socketEnabled, leagueSeason, scoring]);
+
   const restartSim = useCallback(() => setRestartKey((k) => k + 1), []);
   // Stabile Referenz - Effekte (Polling, Saisondaten, Spieltag-Gedächtnis) hängen davon ab.
   const simWeek: FeedWeek | null = useMemo(
@@ -152,5 +170,5 @@ export function useShowFeed(): ShowFeedState {
       restartSim,
     };
   }
-  return { feed: realFeed, feedWeek: liveWeek, sim: null, loading: false, error: null, restartSim };
+  return { feed: (socketEnabled && socketFeed) || realFeed, feedWeek: liveWeek, sim: null, loading: false, error: null, restartSim };
 }
