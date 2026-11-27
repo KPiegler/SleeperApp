@@ -27,6 +27,34 @@ describe('parseLiveStat', () => {
     });
   });
 
+  it('parses a real stat_updated payload from score:nfl (DEN@PIT, 27 Nov 2026)', () => {
+    const real = {
+      week: 12,
+      updated_at: null,
+      team: 'PIT',
+      stats: { kr: 1, kr_yd: 22, rush_att: 5, rush_yd: 23, pts_ppr: 4 },
+      sport: 'nfl',
+      season_type: 'regular',
+      season: '2026',
+      player_id: '8228',
+      player: { first_name: 'Jaylen', last_name: 'Warren', position: 'RB', team: 'PIT' },
+      opponent: 'DEN',
+      game_id: '202611228',
+      date: '2026-11-27',
+      company: 'sportradar',
+      category: 'stat',
+    };
+    expect(parseLiveStat(real, 99)).toEqual({
+      playerId: '8228',
+      season: '2026',
+      seasonType: 'regular',
+      week: 12,
+      gameId: '202611228',
+      stats: { kr: 1, kr_yd: 22, rush_att: 5, rush_yd: 23, pts_ppr: 4 },
+      lastModified: 99,
+    });
+  });
+
   it('rejects projections and incomplete payloads', () => {
     expect(parseLiveStat({ ...payload, category: 'proj' }, 1)).toBeNull();
     expect(parseLiveStat({ ...payload, player_id: undefined }, 1)).toBeNull();
@@ -101,6 +129,17 @@ describe('connectSleeperLiveSocket', () => {
     expect(onStatus).toHaveBeenCalledTimes(2);
   });
 
+  it('takes stats only from score:nfl, because the genius topic repeats every stat push (seen live 27 Nov)', () => {
+    const fake = createFakePhoenix();
+    const live = connectSleeperLiveSocket({ socketFactory: () => fake.socket });
+    const onStat = vi.fn();
+    live.onStat(onStat);
+    const push = { season: '2026', week: 12, player_id: '8228', stats: { kr: 1 } };
+    fake.channels.get('score:nfl')?.handlers.get('stat_updated')?.(push);
+    fake.channels.get('score:nfl:genius')?.handlers.get('stat_updated')?.(push);
+    expect(onStat).toHaveBeenCalledTimes(1);
+  });
+
   it('forwards parsed stat pushes and play/score activity', () => {
     const fake = createFakePhoenix();
     const live = connectSleeperLiveSocket({ socketFactory: () => fake.socket, now: () => 7 });
@@ -108,7 +147,7 @@ describe('connectSleeperLiveSocket', () => {
     const onActivity = vi.fn();
     live.onStat(onStat);
     live.onActivity(onActivity);
-    const channel = fake.channels.get('score:nfl:genius');
+    const channel = fake.channels.get('score:nfl');
     channel?.handlers.get('stat_updated')?.({ season: '2026', week: 13, player_id: '1', stats: { rec: 1 } });
     channel?.handlers.get('stat_updated')?.({ season: '2026', week: 13, player_id: '1', stats: { rec: 1 }, category: 'proj' });
     for (const event of ['score_updated', 'new_play', 'updated_play', 'deleted_play']) channel?.handlers.get(event)?.({});

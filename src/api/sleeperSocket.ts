@@ -5,8 +5,10 @@ import { Socket } from 'phoenix';
  * dokumentiert, öffentlich ohne Login: kann sich jederzeit ändern - REST-Polling bleibt deshalb Fallback.
  */
 export const SLEEPER_SOCKET_URL = 'wss://gateway.sleeper.app/public_socket';
-/** `score:nfl` liefert Spieler-Stats, `score:nfl:genius` ist der NFL-Kanal der Sleeper-Web-App. */
+/** `score:nfl` liefert Spieler-Stats, `score:nfl:genius` ist der NFL-Kanal der Sleeper-Web-App (Plays mit Genius-IDs). */
 export const SLEEPER_SCORE_TOPICS = ['score:nfl', 'score:nfl:genius'] as const;
+/** Beide Kanäle schicken jeden Stat-Push identisch (live gesehen 27.11.) - wie sleeper.com nur einen auswerten. */
+const STATS_TOPIC = 'score:nfl';
 
 export type SleeperSocketStatus = 'connecting' | 'live' | 'offline';
 
@@ -99,10 +101,12 @@ export function connectSleeperLiveSocket(options: { socketFactory?: SocketFactor
   const joinedTopics = new Set<string>();
   const channels = SLEEPER_SCORE_TOPICS.map((topic) => {
     const channel = socket.channel(topic, {});
-    channel.on('stat_updated', (payload) => {
-      const stat = parseLiveStat(payload, now());
-      if (stat) statListeners.forEach((listener) => listener(stat));
-    });
+    if (topic === STATS_TOPIC) {
+      channel.on('stat_updated', (payload) => {
+        const stat = parseLiveStat(payload, now());
+        if (stat) statListeners.forEach((listener) => listener(stat));
+      });
+    }
     for (const event of ACTIVITY_EVENTS) channel.on(event, () => activityListeners.forEach((listener) => listener()));
     channel.onError(() => {
       joinedTopics.delete(topic);
