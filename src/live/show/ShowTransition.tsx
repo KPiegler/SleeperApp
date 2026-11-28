@@ -47,7 +47,7 @@ function DoorLabel({ side, mirrored }: { side: Side; mirrored: boolean }) {
 
 /** B: zwei schräge Tore schlagen zu, Namen und "vs" stehen kurz, die Tore gehen wieder auf. */
 function Stinger({ run, left, right, versus }: { run: TransitionRun } & ReturnType<typeof sidesFor>) {
-  const total = TRANSITION_TIMING.stinger.totalMs / 1000;
+  const total = run.totalMs / 1000;
   const close = TRANSITION_TIMING.stinger.coverMs / 1000;
   const open = 0.42;
   const times = [0, close / total, (total - open) / total, 1];

@@ -497,26 +497,6 @@
   min-height: 0;
 }
 
-.ls-list-head {
-  display: flex;
-  justify-content: space-between;
-  gap: calc(var(--u) * 8);
-  padding: 0 calc(var(--u) * 4);
-  font-size: calc(var(--u) * 15);
-  color: var(--show-muted);
-  white-space: nowrap;
-}
-
-.ls-list-head span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ls-list-live {
-  font-weight: 600;
-  color: var(--show-muted);
-}
-
 .ls-live-rows,
 .ls-lines,
 .ls-seeds,

@@ -67,11 +67,11 @@ export const SPOTLIGHT_DENSITY_METRICS: Record<CardDensity, { row: number; idle:
 /** Überschrift "Live · Gegner hat den Ball" über den Seitenlinien-Reihen. */
 export const SPOTLIGHT_IDLE_LABEL = 24;
 
-/** Fallback, bis die Spaltenhöhe gemessen ist (1080er-Einheiten, Überschrift und Trennlinie abgezogen). */
-export const SPOTLIGHT_LIST_BUDGET = 580;
+/** Fallback, bis die Spaltenhöhe gemessen ist (1080er-Einheiten, Trennlinie abgezogen). */
+export const SPOTLIGHT_LIST_BUDGET = 606;
 
-/** Überschrift ("Team · N live") und Trennlinie zur Restliste. */
-export const SPOTLIGHT_LIST_OVERHEAD = 40;
+/** Trennlinie zur Restliste (Abstand 4 + Polster 8 + Linie). Keine Überschrift: Team + "N live" stehen im Kopf (Owner 2026-11-28). */
+export const SPOTLIGHT_LIST_OVERHEAD = 14;
 
 const ORDER: CardDensity[] = ['roomy', 'compact', 'tight'];
 

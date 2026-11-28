@@ -69,3 +69,17 @@ export function useHeightInUnits(ref: RefObject<HTMLElement | null>): number | n
   }, [ref]);
   return height;
 }
+
+/**
+ * Wert vom ersten Render je `key`, bis der Key wechselt (z.B. pro Insert). Für Shared-Layout-IDs, die
+ * ein Element nicht mitten im Leben wechseln darf. Muster "Informationen aus vorherigen Renders
+ * speichern" (react.dev, useState).
+ */
+export function useLatchedPerKey<T>(key: string | null, value: T): T {
+  const [latched, setLatched] = useState({ key, value });
+  if (latched.key !== key) {
+    setLatched({ key, value });
+    return value;
+  }
+  return latched.value;
+}

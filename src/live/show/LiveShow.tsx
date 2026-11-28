@@ -8,7 +8,7 @@ import type { LiveEvent } from '../events/types';
 import { ConferenceView } from './ConferenceView';
 import { EventTimeline } from './EventTimeline';
 import { formatClock } from './format';
-import { useIdle, useSizeClass } from './hooks';
+import { useIdle, useLatchedPerKey, useSizeClass } from './hooks';
 import { IdentityProvider, IDENTITY_TRANSITION, type IdentityState } from './identity';
 import { InsertLayer, useInsertVisibility } from './inserts/InsertLayer';
 import type { InsertContext, ShowPlayersMap } from './inserts/insertContent';
@@ -133,12 +133,22 @@ export function LiveShow({
   );
   const shownInSpotlight = spotlightOn && insert.visible?.matchupId === focused.matchupId ? focused : undefined;
 
+  // Pro Insert festhalten: kippt die Regie mitten im Insert, darf das Hero-Foto seine layoutId nicht wechseln.
+  const heroPlayerId = useLatchedPerKey(
+    insert.visible?.id ?? null,
+    insert.visible?.type === 'touchdown' ? visibleLivePlayer(shownInSpotlight, insert.visible.playerId) : null,
+  );
+  const finalMatchupId = useLatchedPerKey(
+    insert.visible?.id ?? null,
+    insert.visible?.type === 'matchupFinal' && shownInSpotlight ? shownInSpotlight.matchupId : null,
+  );
+
   const identity: IdentityState = {
     enabled: sharedLayout,
     view,
     focusedMatchupId: focused?.matchupId ?? null,
-    heroPlayerId: insert.visible?.type === 'touchdown' ? visibleLivePlayer(shownInSpotlight, insert.visible.playerId) : null,
-    finalMatchupId: insert.visible?.type === 'matchupFinal' && shownInSpotlight ? shownInSpotlight.matchupId : null,
+    heroPlayerId,
+    finalMatchupId,
   };
 
   return (

@@ -18,6 +18,12 @@ export const TRANSITION_TIMING: Record<Exclude<TransitionStyle, 'fade'>, { cover
   sweep: { coverMs: 500, totalMs: 1000 },
 };
 
+/**
+ * Matchup-Wechsel mit Stinger: Namen + "vs" stehen länger, damit man liest, welche Teams kommen
+ * (Owner 2026-11-28). Ansichtswechsel bleiben kurz.
+ */
+export const STINGER_MATCHUP_EXTRA_MS = 700;
+
 export interface TransitionTarget {
   view: DirectorView;
   matchupId: number | null;
@@ -27,6 +33,13 @@ export interface TransitionRun {
   id: number;
   style: Exclude<TransitionStyle, 'fade'>;
   target: TransitionTarget;
+  /** Gesamtdauer dieses Laufs (Stinger auf ein Matchup = länger). */
+  totalMs: number;
+}
+
+export function transitionTotalMs(style: Exclude<TransitionStyle, 'fade'>, target: TransitionTarget): number {
+  const base = TRANSITION_TIMING[style].totalMs;
+  return style === 'stinger' && target.view === 'spotlight' ? base + STINGER_MATCHUP_EXTRA_MS : base;
 }
 
 function targetKey(target: TransitionTarget): string {
@@ -58,10 +71,10 @@ export function useShowTransition(director: DirectorState, style: TransitionStyl
       return;
     }
     runCounter.current += 1;
-    setTransition({ id: runCounter.current, style, target });
-    const timing = TRANSITION_TIMING[style];
-    const cover = window.setTimeout(() => setShownTarget(target), timing.coverMs);
-    const done = window.setTimeout(() => setTransition(null), timing.totalMs);
+    const totalMs = transitionTotalMs(style, target);
+    setTransition({ id: runCounter.current, style, target, totalMs });
+    const cover = window.setTimeout(() => setShownTarget(target), TRANSITION_TIMING[style].coverMs);
+    const done = window.setTimeout(() => setTransition(null), totalMs);
     return () => {
       window.clearTimeout(cover);
       window.clearTimeout(done);

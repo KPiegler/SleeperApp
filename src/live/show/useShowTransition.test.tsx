@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectorState } from '../director/types';
-import { TRANSITION_TIMING, useShowTransition, type TransitionStyle } from './useShowTransition';
+import { STINGER_MATCHUP_EXTRA_MS, TRANSITION_TIMING, useShowTransition, type TransitionStyle } from './useShowTransition';
 
 const director = (view: DirectorState['view'], matchupId: number, reason = ''): DirectorState => ({
   mode: 'auto',
@@ -30,6 +30,17 @@ describe('useShowTransition', () => {
     expect(result.current.transition).toMatchObject({ style: 'stinger', target: { view: 'spotlight', matchupId: 2 } });
     act(() => vi.advanceTimersByTime(TRANSITION_TIMING.stinger.coverMs));
     expect(result.current.shown.matchupId).toBe(2);
+    act(() => vi.advanceTimersByTime(TRANSITION_TIMING.stinger.totalMs - TRANSITION_TIMING.stinger.coverMs));
+    // Matchup-Wechsel: Namen + "vs" stehen länger als beim Ansichtswechsel.
+    expect(result.current.transition).not.toBeNull();
+    act(() => vi.advanceTimersByTime(STINGER_MATCHUP_EXTRA_MS));
+    expect(result.current.transition).toBeNull();
+  });
+
+  it('keeps the stinger short for view changes', () => {
+    const { result, rerender } = setup('stinger');
+    rerender({ state: director('conference', 1) });
+    expect(result.current.transition?.totalMs).toBe(TRANSITION_TIMING.stinger.totalMs);
     act(() => vi.advanceTimersByTime(TRANSITION_TIMING.stinger.totalMs));
     expect(result.current.transition).toBeNull();
   });
