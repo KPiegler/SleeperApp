@@ -55,6 +55,22 @@ export const FEATURES = [
     previewScenario: 'touchdown',
   },
   {
+    id: 'smartAlerts',
+    category: 'alerts',
+    title: 'Smarte Alerts',
+    description:
+      'Was zum selben Moment gehört, kommt als EINE Einblendung: das Wichtigste groß, der Rest als Zusatzinfo darauf, Doppeltes fällt weg. Alle Playoff-Wechsel eines Moments zeigt eine Tabelle. Aus: jedes Ereignis einzeln wie früher.',
+    example: 'Touchdown Kelce – darauf docken „Führungswechsel 104,20 : 98,10“ und „Playoff-Platz 6 → 4“ an, statt drei Einblendungen hintereinander.',
+    howToTest: 'In der Simulation einen Spieltag abspielen; die Timeline zeigt weiter jedes einzelne Ereignis.',
+    defaultEnabled: true,
+    params: [
+      { key: 'windowLiveSec', label: 'Moment-Fenster mit Echtzeit-Daten', type: 'number', default: 10, min: 3, max: 60, step: 1, unit: 's' },
+      { key: 'windowFallbackSec', label: 'Moment-Fenster ohne Echtzeit-Daten', type: 'number', default: 30, min: 5, max: 120, step: 5, unit: 's' },
+      { key: 'maxChips', label: 'Zusatzinfos je Einblendung', type: 'number', default: 2, min: 0, max: 4, step: 1 },
+      { key: 'maxWaiting', label: 'Wartende Momente höchstens', type: 'number', default: 3, min: 1, max: 12, step: 1 },
+    ],
+  },
+  {
     id: 'ownerWalkup',
     category: 'alerts',
     title: 'Owner-Moment',
@@ -180,7 +196,7 @@ export const FEATURES = [
     id: 'playoffRace',
     category: 'storylines',
     title: 'Playoff-Rennen',
-    description: 'Live-Tabelle „Wenn es jetzt endet“ mit Playoff-Linie, plus Insert, wenn ein Team rein- oder rausrutscht. Stellt sich die Tabelle um, wächst sie kurz groß in die Bildmitte und zeigt Auf- und Absteiger.',
+    description: 'Live-Tabelle „Wenn es jetzt endet“ mit Playoff-Linie, plus Insert, wenn ein Team rein- oder rausrutscht. Stellt sich die Tabelle um, zeigt eine Vollbild-Tabelle langsam jeden Platzwechsel.',
     example: '„↗ Knights springen auf Platz 6 – Playoffs!“',
     howToTest: PREVIEW_HINT,
     defaultEnabled: true,

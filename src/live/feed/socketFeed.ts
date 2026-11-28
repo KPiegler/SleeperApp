@@ -145,6 +145,7 @@ export function createSocketFeed(options: {
       };
     },
     connection: () => socket.status(),
+    realtime: () => socket.status() === 'live',
     onConnection: (listener) => socket.onStatus(listener),
     close() {
       unsubscribeStat();

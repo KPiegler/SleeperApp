@@ -44,13 +44,9 @@ function LeverageLine({ leverage, side }: { leverage: ShowLeverage; side: ShowSi
 }
 
 function PlayerColumn({ side, players, showRedZone }: { side: ShowSide; players: ShowPlayersMap; showRedZone: boolean }) {
-  const { live, onField, idle, rest } = splitStarters(side);
+  const { onField, idle, rest } = splitStarters(side);
   return (
-    <section className="ls-spot-list">
-      <header className="ls-list-head">
-        <span>{side.teamName}</span>
-        {live.length > 0 && <span className="ls-list-live">{live.length} live</span>}
-      </header>
+    <section className="ls-spot-list" aria-label={side.teamName}>
       <ol className="ls-live-rows">
         {onField.map((player) => (
           <LiveRow key={player.playerId} player={player} players={players} showRedZone={showRedZone} />

@@ -170,10 +170,24 @@ describe('playoff race', () => {
     const state = createEngineState();
     detectSnapshotEvents(null, snapshot(0, { points: 10 }, { points: 20 }), ctx, state);
     const crossed = snapshot(minutes(1), { points: 30 }, { points: 20 });
-    expect(detectSnapshotEvents(snapshot(0, { points: 10 }, { points: 20 }), crossed, ctx, state).filter((e) => e.type === 'playoffRace')).toEqual([]);
+    expect(detectSnapshotEvents(snapshot(0, { points: 10 }, { points: 20 }), crossed, ctx, state).filter((e) => e.type === 'playoffRace' && e.change !== 'reorder')).toEqual([]);
     const held = snapshot(minutes(17), { points: 32 }, { points: 20 });
-    const race = detectSnapshotEvents(crossed, held, ctx, state).filter((e) => e.type === 'playoffRace');
+    const race = detectSnapshotEvents(crossed, held, ctx, state).filter((e) => e.type === 'playoffRace' && e.change !== 'reorder');
     expect(race.map((e) => e.type === 'playoffRace' && [e.rosterIds[0], e.change])).toEqual([[1, 'in'], [2, 'out']]);
+  });
+
+  it('table reorder: one event with old and new order right away, then quiet during the cooldown', () => {
+    const ctx = context({ baseStandings: base, playoffTeams: 1 });
+    const state = createEngineState();
+    const reorders = (prev: LiveSnapshot | null, next: LiveSnapshot) =>
+      detectSnapshotEvents(prev, next, ctx, state).filter((e) => e.type === 'playoffRace' && e.change === 'reorder');
+    const start = snapshot(0, { points: 10 }, { points: 20 });
+    expect(reorders(null, start)).toEqual([]);
+    const flipped = snapshot(minutes(1), { points: 30 }, { points: 20 });
+    const [reorder] = reorders(start, flipped);
+    expect(reorder).toMatchObject({ type: 'playoffRace', change: 'reorder', previousOrder: [2, 1], nextOrder: [1, 2], rosterIds: [1], seed: 1 });
+    const back = snapshot(minutes(1.2), { points: 30 }, { points: 40 });
+    expect(reorders(flipped, back)).toEqual([]);
   });
 
   it('stays quiet when teams flip back and forth across the line', () => {
@@ -184,7 +198,7 @@ describe('playoff race', () => {
     const race: unknown[] = [];
     scores.forEach(([a, b], index) => {
       const next = snapshot(minutes(index * 5), { points: a }, { points: b });
-      race.push(...detectSnapshotEvents(prev, next, ctx, state).filter((e) => e.type === 'playoffRace'));
+      race.push(...detectSnapshotEvents(prev, next, ctx, state).filter((e) => e.type === 'playoffRace' && e.change !== 'reorder'));
       prev = next;
     });
     expect(race).toEqual([]);

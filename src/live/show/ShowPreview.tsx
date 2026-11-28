@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { DirectorCommand, DirectorState, ShowMode } from '../director/types';
+import type { AlertMoment } from '../events/moments';
+import { MomentQueue } from '../events/queue';
 import type { LiveEvent } from '../events/types';
 import { FEATURES } from '../settings/registry';
 import { LiveShow } from './LiveShow';
@@ -47,6 +49,22 @@ const INSERT_BUTTONS: Array<{ id: string; label: string; group: 'Vollbild' | 'Pa
 
 /** Vorschau: Inserts nur auf Knopfdruck, die große Tabelle ohne Abstand, damit jeder Klick etwas zeigt. */
 const PREVIEW_PARAMS: Record<string, Record<string, unknown>> = { playoffRace: { tableCooldownSec: 0 } };
+
+/** Smarte Alerts wie live (Fenster mit Echtzeit-Daten), damit die Kombi-Übergänge sichtbar werden. */
+const PREVIEW_QUEUE = { minGapMs: 1_200, maxWaitMs: 90_000, maxWaiting: 3, maxChips: 2, windowMs: 10_000, smart: true };
+
+/** Kombi-Demos (Sketch v17): Ereignis-ID bzw. Tabellen-Wechsel mit Verzögerung in ms. */
+const COMBOS: Record<string, { label: string; steps: Array<{ at: number; fire: string }> }> = {
+  chip: { label: 'TD + Chips', steps: [{ at: 0, fire: 'td-kelce-q3' }, { at: 2600, fire: 'lead-m1-3' }, { at: 4200, fire: 'milestone-kelce' }] },
+  upgrade: { label: 'Upgrade', steps: [{ at: 0, fire: 'lead-m1-3' }, { at: 3800, fire: 'td-kelce-q3' }] },
+  swap: { label: 'Tausch', steps: [{ at: 0, fire: 'lead-m1-3' }, { at: 300, fire: 'decided-m4' }] },
+  wipe: { label: 'Stinger', steps: [{ at: 0, fire: 'td-kelce-q3' }, { at: 300, fire: 'milestone-burrow-30' }] },
+  playoff: { label: 'Playoff-Tabelle', steps: [{ at: 0, fire: 'table:5-7' }, { at: 5200, fire: 'table:4-5' }] },
+};
+
+function orderOf(standings: ShowModel['standings']): number[] {
+  return [...standings].sort((first, second) => first.seed - second.seed).map((row) => row.rosterId);
+}
 
 function useMockFeatures(overrides: Record<string, boolean>, touchdownHoldSec: number | null, transitionStyle: string | null): ShowFeatures {
   return useMemo(
@@ -159,7 +177,7 @@ function mockCommand(state: DirectorState, command: DirectorCommand, matchupIds:
  * Vorschau der Show mit Mock-Spieltag: Regie (Auto/Spotlight/Konferenz, Fokus, Weiter), jedes Insert,
  * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
  * URL-Parameter für Screenshots: `size`, `phase`, `view=conference|ticker`, `transition=stinger|wipe|sweep|fade`, `focus`, `insert`, `hold` (Sekunden
- * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`),
+ * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `combo=chip|upgrade|swap|wipe|playoff` (Kombi-Demo), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`),
  * `tv=bar|panel|paused` (TV-Sync-Leiste, Mess-Dialog, pausierter Zustand).
  */
 export function ShowPreview() {
@@ -171,7 +189,8 @@ export function ShowPreview() {
   const [stale, setStale] = useState(search.has('stale'));
   const [liveTick, setLiveTick] = useState(false);
   const [tickIndex, setTickIndex] = useState(0);
-  const [seedsSwapped, setSeedsSwapped] = useState(false);
+  /** Platz-Tausche der Tabelle, nacheinander angewendet (z.B. [[5, 7], [4, 5]]). */
+  const [seatSwaps, setSeatSwaps] = useState<Array<[number, number]>>([]);
   const [helpOpen, setHelpOpen] = useState(search.has('help'));
   const tvMode = search.get('tv');
   const previewTv = useMemo(() => {
@@ -183,19 +202,17 @@ export function ShowPreview() {
   const [tvPanelOpen, setTvPanelOpen] = useState(tvMode === 'panel');
   const events = useMemo(() => createMockShowModel().recentEvents, []);
   const initialInsert = search.get('insert');
-  const [activeInsert, setActiveInsert] = useState<LiveEvent | null>(() => {
-    const event = initialInsert ? events.find((candidate) => candidate.id === initialInsert || candidate.type === initialInsert) : null;
-    return event ? freshEvent(event) : null;
-  });
+  const queueRef = useRef(new MomentQueue(PREVIEW_QUEUE));
+  const [activeInsert, setActiveInsert] = useState<AlertMoment | null>(null);
   const holdParam = search.get('hold');
   const features = useMockFeatures(overrides, holdParam ? Number(holdParam) : null, search.get('transition'));
   const players = useMemo(buildMockPlayers, []);
   const baseModel = useMemo(() => createMockShowModel(), []);
   const model = useMemo(() => {
     const ticked = tickIndex > 0 ? tickModel(baseModel, tickIndex) : baseModel;
-    const standings = seedsSwapped ? swapSeeds(ticked.standings, 5, 7, ticked.playoffTeams) : ticked.standings;
+    const standings = seatSwaps.reduce((rows, [first, second]) => swapSeeds(rows, first, second, ticked.playoffTeams), ticked.standings);
     return { ...ticked, standings, status: { ...ticked.status, stale } };
-  }, [baseModel, tickIndex, stale, seedsSwapped]);
+  }, [baseModel, tickIndex, stale, seatSwaps]);
   const matchupIds = useMemo(() => model.matchups.map((matchup) => matchup.matchupId), [model.matchups]);
 
   const [director, setDirector] = useState<DirectorState>(() => {
@@ -225,18 +242,80 @@ export function ShowPreview() {
     return () => window.clearInterval(timer);
   }, [liveTick]);
 
-  // ?swap: Tabellen-Moment kurz nach dem Laden auslösen (die erste Tabelle ist die Vergleichsbasis).
+  // Warteschlange wie im Live-Betrieb: Anreicherungen sofort zeigen, nächster Moment schließt direkt an.
   useEffect(() => {
-    if (!search.has('swap')) return;
-    const timer = window.setTimeout(() => setSeedsSwapped(true), 600);
-    return () => window.clearTimeout(timer);
-  }, [search]);
+    const timer = window.setInterval(() => {
+      const queue = queueRef.current;
+      const active = queue.getActive();
+      if (!active) {
+        const next = queue.next(Date.now());
+        if (next) setActiveInsert(next);
+      } else {
+        setActiveInsert((shown) => (shown?.id === active.id && shown.revision === active.revision ? shown : active));
+      }
+    }, 250);
+    return () => window.clearInterval(timer);
+  }, []);
 
-  const fire = (eventId: string) => {
-    const event = events.find((candidate) => candidate.id === eventId);
-    if (event) setActiveInsert(freshEvent(event));
+  const standingsRef = useRef(model.standings);
+  standingsRef.current = model.standings;
+  /** Tabellen-Wechsel wie aus der Event-Erkennung: alte und neue Reihenfolge, Standings ziehen nach. */
+  const tableEvent = (first: number, second: number): LiveEvent => {
+    const before = standingsRef.current;
+    const after = swapSeeds(before, first, second, model.playoffTeams);
+    const nextOrder = orderOf(after);
+    const climber = nextOrder[Math.min(first, second) - 1];
+    setSeatSwaps((swaps) => [...swaps, [first, second]]);
+    return {
+      id: `table:${first}-${second}-${Date.now()}`,
+      type: 'playoffRace',
+      change: 'reorder',
+      priority: 30,
+      style: 'lowerThird',
+      occurredAt: Date.now(),
+      matchupId: null,
+      rosterIds: [climber],
+      seed: Math.min(first, second),
+      previousOrder: orderOf(before),
+      nextOrder,
+      headline: 'PLAYOFF-RENNEN',
+      detail: '',
+    };
   };
-  const onInsertDone = useCallback(() => setActiveInsert(null), []);
+  const eventFor = (eventId: string): LiveEvent | null => {
+    const table = /^table:(\d+)-(\d+)$/.exec(eventId);
+    if (table) return tableEvent(Number(table[1]), Number(table[2]));
+    if (eventId === 'milestone-kelce') {
+      const burrow = events.find((candidate) => candidate.id === 'milestone-burrow-30');
+      return burrow ? ({ ...burrow, id: `milestone-kelce-${Date.now()}`, matchupId: 1, rosterIds: [1, 2], playerId: '15847', nflTeam: 'KC', threshold: 20, points: 21.4 } as LiveEvent) : null;
+    }
+    const event = events.find((candidate) => candidate.id === eventId || candidate.type === eventId);
+    return event ? freshEvent(event) : null;
+  };
+  const fire = (eventId: string) => {
+    const event = eventFor(eventId);
+    if (event) queueRef.current.enqueue([event], Date.now());
+  };
+  const playCombo = (comboId: string) => COMBOS[comboId]?.steps.forEach((step) => window.setTimeout(() => fire(step.fire), step.at));
+
+  // ?insert=<id> bzw. ?combo=<id> (Screenshots/Videos), ?swap = Tabellen-Moment kurz nach dem Laden.
+  const startedRef = useRef(false);
+  useEffect(() => {
+    if (startedRef.current) return;
+    startedRef.current = true;
+    if (initialInsert) fire(initialInsert);
+    const combo = search.get('combo');
+    if (combo) window.setTimeout(() => playCombo(combo), 600);
+    if (search.has('swap')) window.setTimeout(() => fire('table:5-7'), 600);
+    // Nur einmal nach dem Laden.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const onInsertDone = useCallback(() => {
+    const queue = queueRef.current;
+    queue.finishActive(Date.now());
+    setActiveInsert(queue.next(Date.now(), { handoff: true }));
+  }, []);
   const onIntroDone = useCallback(() => setPhase('live'), []);
   const onRecapDone = useCallback(() => setPhase('live'), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
@@ -348,7 +427,15 @@ export function ShowPreview() {
           </span>
         ))}
         <span className="lsp-group">
-          <button type="button" onClick={() => setSeedsSwapped((value) => !value)}>Tabelle: Platz 5 ↔ 7</button>
+          <button type="button" onClick={() => fire('table:5-7')}>Tabelle: Platz 5 ↔ 7</button>
+        </span>
+        <span className="lsp-group">
+          <em>Kombi</em>
+          {Object.entries(COMBOS).map(([comboId, combo]) => (
+            <button type="button" key={comboId} onClick={() => playCombo(comboId)}>
+              {combo.label}
+            </button>
+          ))}
           <button type="button" onClick={() => setHelpOpen(true)}>Tasten</button>
         </span>
         <span className="lsp-group">

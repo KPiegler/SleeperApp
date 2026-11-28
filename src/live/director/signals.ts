@@ -1,3 +1,4 @@
+import { momentKey } from '../events/moments';
 import type { LiveEvent, LiveEventType } from '../events/types';
 import type { ShowModel } from '../show/model';
 import type { DirectorMatchup, DirectorSignal } from './director';
@@ -54,6 +55,41 @@ export function eventToSignal(event: LiveEvent, now: number, playerName: (id: st
     }
   })();
   return { matchupId: event.matchupId, at: now, weight, label };
+}
+
+/**
+ * Smarte Alerts: ein Moment (TD + Führungswechsel + Meilenstein …) heizt sein Matchup nur einmal auf,
+ * mit dem Gewicht seines stärksten Ereignisses; ein stärkeres Ereignis später im Moment legt nur die
+ * Differenz drauf. Gruppierung wie die Insert-Warteschlange (momentKey + Zeitfenster); Fenster 0 = jedes Ereignis zählt.
+ */
+export class MomentSignals {
+  private moments = new Map<string, { openedAt: number; weight: number }>();
+
+  take(events: LiveEvent[], now: number, playerName: (id: string) => string, windowMs: number): DirectorSignal[] {
+    const signals: DirectorSignal[] = [];
+    for (const event of events) {
+      const signal = eventToSignal(event, now, playerName);
+      if (!signal) continue;
+      if (windowMs <= 0) {
+        signals.push(signal);
+        continue;
+      }
+      const key = momentKey(event);
+      const open = this.moments.get(key);
+      if (!open || now - open.openedAt > windowMs) {
+        this.moments.set(key, { openedAt: now, weight: signal.weight });
+        signals.push(signal);
+      } else if (signal.weight > open.weight) {
+        signals.push({ ...signal, weight: signal.weight - open.weight });
+        open.weight = signal.weight;
+      }
+    }
+    return signals;
+  }
+
+  reset(): void {
+    this.moments.clear();
+  }
 }
 
 export function toDirectorMatchups(model: ShowModel): DirectorMatchup[] {

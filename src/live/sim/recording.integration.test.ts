@@ -124,7 +124,9 @@ describe.skipIf(!import.meta.env.LIVE_API)('recording from real APIs', () => {
         settings: { isEnabled, getParam: <T,>(id: never, key: string) => getParam(id, key) as unknown as T },
         fallback: realFeed,
       });
-      console.info('ALERT REPORT total', report.total, JSON.stringify(report.byType));
+      console.info('ALERT REPORT total', report.total, 'inserts (smart alerts)', report.inserts, JSON.stringify(report.byType));
+      // Smarte Alerts: ein Play mit Folgen ergibt eine Einblendung statt mehrerer.
+      expect(report.inserts).toBeLessThan(report.total);
       console.info('by hour', report.byHour.map((h) => `${h.label}:${h.count}`).join('  '));
       console.info('peak 10 min', report.peak?.label, report.peak?.count);
       console.info('sample', report.events.slice(0, 12).map((e) => `${e.type}: ${e.headline} | ${e.detail}`).join('\n'));

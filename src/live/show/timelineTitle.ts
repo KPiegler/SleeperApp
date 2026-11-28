@@ -29,6 +29,6 @@ export function timelineTitle(event: LiveEvent): string {
     case 'seasonRecord':
       return 'Saisonrekord';
     case 'playoffRace':
-      return { in: 'Rein in die Playoffs', out: 'Raus aus den Playoffs', clinched: 'Playoffs gesichert', eliminated: 'Playoffs verpasst' }[event.change];
+      return { in: 'Rein in die Playoffs', out: 'Raus aus den Playoffs', clinched: 'Playoffs gesichert', eliminated: 'Playoffs verpasst', reorder: 'Tabelle in Bewegung' }[event.change];
   }
 }

@@ -24,6 +24,8 @@ interface StoredGameDay {
     swingCooldownUntil: EngineState['swingCooldownUntil'];
     raceStatus: EngineState['raceStatus'];
     racePending: EngineState['racePending'];
+    tableOrder?: EngineState['tableOrder'];
+    tableShownAt?: EngineState['tableShownAt'];
   };
   seenPlayIds: string[];
   baselinedEvents: string[];
@@ -52,6 +54,8 @@ export function saveGameDay(key: GameDayKey, state: GameDayState, now = Date.now
       swingCooldownUntil: state.engine.swingCooldownUntil,
       raceStatus: state.engine.raceStatus,
       racePending: state.engine.racePending,
+      tableOrder: state.engine.tableOrder,
+      tableShownAt: state.engine.tableShownAt,
     },
     seenPlayIds: [...state.seenPlayIds],
     baselinedEvents: [...state.baselinedEvents],
@@ -78,6 +82,8 @@ export function loadGameDay(key: GameDayKey, now = Date.now()): GameDayState | n
         swingCooldownUntil: stored.engine?.swingCooldownUntil ?? {},
         raceStatus: stored.engine?.raceStatus ?? {},
         racePending: stored.engine?.racePending ?? {},
+        tableOrder: stored.engine?.tableOrder ?? null,
+        tableShownAt: stored.engine?.tableShownAt ?? null,
       },
       seenPlayIds: new Set(stored.seenPlayIds ?? []),
       baselinedEvents: new Set(stored.baselinedEvents ?? []),
