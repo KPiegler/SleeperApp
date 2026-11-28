@@ -1,3 +1,4 @@
+import { isSamePassPlay, mergePlays } from './touchdownPlay';
 import type { LiveEvent, LiveEventOf } from './types';
 
 /**
@@ -38,15 +39,16 @@ export function touchdownPlayers(event: Touchdown): string[] {
 }
 
 /**
- * Socket-TD (sofort) und ESPN-TD (mit Spielzug-Text) desselben Plays sind ein Ereignis: erste ID und
- * Zeit bleiben (kein Upgrade-Sprung), Inhalt kommt vom Play-by-play, sobald es da ist.
+ * Ein Play = ein TD: Socket-TD (sofort) und ESPN-TD (mit Spielzug-Text) desselben Plays, und Passer- plus
+ * Fänger-Zähler aus dem Socket (gleiches NFL-Team, kurz nacheinander). Erste ID und Zeit bleiben (kein
+ * Upgrade-Sprung), Inhalt kommt vom Play-by-play, sobald es da ist; ohne Play ist der Fänger der Held.
  */
 function mergeTouchdowns(events: LiveEvent[]): LiveEvent[] {
   const groups: Touchdown[][] = [];
   for (const event of events) {
     if (event.type !== 'touchdown') continue;
     const players = new Set(touchdownPlayers(event));
-    const linked = groups.filter((group) => group.some((other) => touchdownPlayers(other).some((id) => players.has(id))));
+    const linked = groups.filter((group) => group.some((other) => touchdownPlayers(other).some((id) => players.has(id)) || isSamePassPlay(other, event)));
     const merged = [...linked.flat(), event];
     for (const group of linked) groups.splice(groups.indexOf(group), 1);
     groups.push(merged);
@@ -55,10 +57,22 @@ function mergeTouchdowns(events: LiveEvent[]): LiveEvent[] {
   for (const group of groups) {
     const [first] = group;
     const play = group.find((event) => (event.source ?? 'play') === 'play');
-    const involved = [...new Set(group.flatMap(touchdownPlayers))];
-    const merged: Touchdown = play ? { ...play, id: first.id, occurredAt: first.occurredAt, involvedPlayerIds: involved } : { ...first, involvedPlayerIds: involved };
-    // Zwei Socket-TDs (Passer + Fänger) ohne Play-by-play: noch nicht verknüpfbar, bleiben getrennt.
-    if (!play && group.length > 1) continue;
+    const passPair = !play && group.length === 2 && isSamePassPlay(group[0], group[1]);
+    // Zwei Socket-TDs desselben Spielers ohne Play-by-play: nicht sicher dasselbe Play, bleiben getrennt.
+    if (!play && group.length > 1 && !passPair) continue;
+    const base = play ?? (passPair ? group.find((event) => event.stat === 'rec_td') ?? first : first);
+    const involved = [...new Set([base.playerId, ...group.flatMap(touchdownPlayers)].filter((id): id is string => id != null))];
+    const pointsByPlayer = Object.assign({}, ...group.map((event) => event.pointsByPlayer ?? {}), base.pointsByPlayer ?? {});
+    const plays = [...group.filter((event) => event !== play), ...(play ? [play] : [])].map((event) => event.play).filter((value) => value != null);
+    const mergedPlay = mergePlays(plays);
+    const merged: Touchdown = {
+      ...base,
+      id: first.id,
+      occurredAt: first.occurredAt,
+      involvedPlayerIds: involved,
+      ...(Object.keys(pointsByPlayer).length ? { pointsByPlayer } : {}),
+      ...(mergedPlay ? { play: mergedPlay } : {}),
+    };
     group.forEach((event, index) => replacement.set(event.id, index === 0 ? merged : null));
   }
   return events.flatMap((event) => {

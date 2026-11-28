@@ -109,3 +109,29 @@ describe('processSummaryPlays', () => {
     expect(plays.map((p) => p.id)).toEqual(['g1:3']);
   });
 });
+
+describe('processSummaryPlays: who did what (touchdown story)', () => {
+  const people = [
+    { id: 'kelce', firstName: 'Travis', lastName: 'Kelce' },
+    { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes' },
+  ];
+  const run = (espn: EspnSummary) =>
+    processSummaryPlays({ eventId: 'g1', summary: espn, seen: new Set(), baselined: new Set(['g1']), candidates: people, scoring: { rec: 1, rec_yd: 0.1, rec_td: 6, pass_yd: 0.04, pass_td: 4, def_td: 6, int: 2 }, now: 2_000, sessionStart: 0 });
+
+  it('separates passer and receiver of a passing touchdown', () => {
+    const [touchdown] = run({
+      scoringPlays: [{ id: '1', type: { text: 'Passing Touchdown' }, text: 'Travis Kelce 4 Yd pass from Patrick Mahomes (Harrison Butker Kick)', team: { abbreviation: 'KC' } }],
+      drives: { previous: [{ plays: [{ id: '1', sequenceNumber: '1', type: { text: 'Passing Touchdown' }, text: 'x', statYardage: 4 }] }] },
+    });
+    expect(touchdown.roles).toEqual({ passerId: 'mahomes', receiverId: 'kelce' });
+  });
+
+  it('credits a return touchdown to the scoring team’s defense (DEF id = team abbreviation)', () => {
+    const [touchdown] = run({
+      scoringPlays: [{ id: '2', type: { text: 'Interception Return Touchdown' }, text: 'Kyle Dugger 73 Yd Interception Return (Chris Boswell Kick)', team: { abbreviation: 'PIT' } }],
+      drives: { previous: [{ plays: [{ id: '2', sequenceNumber: '2', type: { text: 'Interception Return Touchdown' }, text: 'x', statYardage: 73 }] }] },
+    });
+    expect(touchdown.matchedPlayerIds).toContain('PIT');
+    expect(touchdown.pointsByPlayerId.PIT).toBe(8);
+  });
+});

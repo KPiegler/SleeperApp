@@ -15,6 +15,13 @@ describe('describeChip (Zusatzinfo auf laufender Einblendung)', () => {
     expect(chip).toMatchObject({ id: 'lead', label: 'Führungswechsel', value: '104,20 : 98,10', icon: 'swap', color: fantasyAccent(1) });
   });
 
+  it('Führungswechsel klappt vom alten auf den neuen Stand um (Split-Flap, sketch-v18), gleich lange Ziffernfolgen', () => {
+    const chip = describeChip({ ...base, id: 'lead', type: 'leadChange', scores: [104.2, 98.1], previousScores: [96.4, 98.1], flipCount: 1 } as LiveEvent, context);
+    expect(chip.flip).toEqual({ from: ' 96,40 : 98,10', to: '104,20 : 98,10' });
+    const old = describeChip({ ...base, id: 'lead-old', type: 'leadChange', scores: [104.2, 98.1], flipCount: 1 } as LiveEvent, context);
+    expect(old.flip).toBeUndefined();
+  });
+
   it('Playoff: alter und neuer Platz', () => {
     const chip = describeChip({ ...base, id: 'race', type: 'playoffRace', change: 'in', seed: 4, rosterIds: [1] } as LiveEvent, context);
     expect(chip).toMatchObject({ label: 'Playoff-Platz', icon: 'ladder' });

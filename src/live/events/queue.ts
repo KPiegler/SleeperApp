@@ -1,4 +1,5 @@
 import { composeMoment, momentKey, touchdownPlayers, type AlertMoment } from './moments';
+import { isSamePassPlay } from './touchdownPlay';
 import type { LiveEvent, LiveEventOf } from './types';
 
 export interface MomentQueueOptions {
@@ -26,6 +27,8 @@ interface TouchdownRecord {
   at: number;
   momentId: string;
   sources: Set<'stat' | 'play'>;
+  /** Socket-TDs des Moments (für Passer + Fänger desselben Plays, auch über Matchups hinweg). */
+  statEvents: Touchdown[];
 }
 
 /**
@@ -88,15 +91,22 @@ export class MomentQueue {
     const source = event.source ?? 'play';
     this.touchdowns = this.touchdowns.filter((record) => now - record.at <= TOUCHDOWN_PAIR_MS);
     const players = touchdownPlayers(event);
-    const record = this.touchdowns.find((candidate) => !candidate.sources.has(source) && players.some((id) => candidate.players.has(id)));
+    const duplicate = this.touchdowns.find((candidate) => !candidate.sources.has(source) && players.some((id) => candidate.players.has(id)));
+    // Passer- und Fänger-Zähler desselben Plays: ein Insert, auch wenn die beiden in verschiedenen Matchups spielen.
+    const partner = duplicate ? undefined : this.touchdowns.find((candidate) => candidate.statEvents.some((other) => isSamePassPlay(other, event)));
+    const record = duplicate ?? partner;
     if (!record) return null;
+    const moment = [this.active, ...this.queue].find((candidate) => candidate?.id === record.momentId);
+    // Partner-Insert schon vorbei: kein Duplikat, also eigener Moment statt verschlucken.
+    if (!moment && partner) return null;
     record.sources.add(source);
     players.forEach((id) => record.players.add(id));
-    return [this.active, ...this.queue].find((moment) => moment?.id === record.momentId) ?? 'drop';
+    if (source === 'stat') record.statEvents.push(event);
+    return moment ?? 'drop';
   }
 
   private rememberTouchdown(event: Touchdown, momentId: string, now: number): void {
-    this.touchdowns.push({ players: new Set(touchdownPlayers(event)), at: now, momentId, sources: new Set([event.source ?? 'play']) });
+    this.touchdowns.push({ players: new Set(touchdownPlayers(event)), at: now, momentId, sources: new Set([event.source ?? 'play']), statEvents: event.source === 'stat' ? [event] : [] });
   }
 
   private addTo(moment: AlertMoment, event: LiveEvent): void {

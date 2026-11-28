@@ -89,3 +89,21 @@ describe('playersNamedInPlay', () => {
     expect(playersNamedInPlay('P.Mahomes pass deep left to J.Williams for 40 yards', candidates)).toEqual(['mahomes']);
   });
 });
+
+describe('extractBigPlays: play details for the touchdown story (sketch-v18)', () => {
+  it('keeps the scoring team (as Sleeper abbreviation) and the start line', () => {
+    const summary: EspnSummary = {
+      scoringPlays: [{ id: '7', type: { text: 'Interception Return Touchdown' }, text: 'Kyle Dugger 73 Yd Interception Return (Chris Boswell Kick)', team: { abbreviation: 'WSH' } }],
+      drives: { previous: [{ plays: [{ ...play('7', 700, 'Interception Return Touchdown', 'J.Flacco pass short middle intended for T.Higgins INTERCEPTED by K.Dugger', 73), start: { yardsToEndzone: 35 } }] }] },
+    };
+    expect(extractBigPlays('g1', summary)[0]).toMatchObject({ category: 'TD', scoringTeam: 'WAS', startYardsToEndzone: 35, statYardage: 73 });
+  });
+
+  it('counts every return touchdown, also the scoring sack-fumble recovery ESPN does not call "Touchdown"', () => {
+    const summary: EspnSummary = {
+      scoringPlays: [{ id: '8', type: { text: 'Sack Opp Fumble Recovery' }, text: 'Roquan Smith 63 Yd Fumble Return (Tyler Loop Kick)', team: { abbreviation: 'BAL' }, scoringPlay: true }],
+      drives: { previous: [{ plays: [play('9', 900, 'Kickoff Return Touchdown', 'A.Gibson 90 Yd Kickoff Return', 90)] }] },
+    };
+    expect(extractBigPlays('g1', summary).map((p) => p.category)).toEqual(['TD', 'TD']);
+  });
+});

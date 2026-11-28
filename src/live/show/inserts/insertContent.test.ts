@@ -108,4 +108,11 @@ describe('insertDurationSec', () => {
     expect(insertDurationSec(eventOfType('benchShame'), 9)).toBe(5.5);
     expect(insertDurationSec(eventOfType('seasonRecord'), 9)).toBe(7);
   });
+
+  it('mit Spielzug-Story (zweiter Beat, sketch-v18): Touchdown +3 s, INT/Fumble/Bank-Check als Takeover 8 s', () => {
+    expect(insertDurationSec(eventOfType('touchdown'), 6, true)).toBe(9);
+    expect(insertDurationSec(eventOfType('benchShame'), 6, true)).toBe(8);
+    const interception = createMockShowModel().recentEvents.find((event) => event.id === 'int-jackson')!;
+    expect(insertDurationSec(interception, 6, true)).toBe(8);
+  });
 });

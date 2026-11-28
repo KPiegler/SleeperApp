@@ -7,6 +7,7 @@ import { FEATURES } from '../settings/registry';
 import { LiveShow } from './LiveShow';
 import { SHORTCUTS } from '../director/shortcuts';
 import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, swapSeeds } from './mockModel';
+import { STORY_DEMO_PLAYERS, STORY_DEMOS, storyDemoEvents } from './storyDemos';
 import type { ShowModel } from './model';
 import { ShortcutHelp } from './ShortcutHelp';
 import type { ShowFeatures, ShowPhase } from './types';
@@ -194,7 +195,8 @@ export function ShowPreview() {
   const [activeInsert, setActiveInsert] = useState<AlertMoment | null>(null);
   const holdParam = search.get('hold');
   const features = useMockFeatures(overrides, holdParam ? Number(holdParam) : null, search.get('transition'));
-  const players = useMemo(buildMockPlayers, []);
+  // Plus Demo-Bankspieler für den Bank-Check (der Mock-Pool kennt nur Starter).
+  const players = useMemo(() => ({ ...buildMockPlayers(), ...STORY_DEMO_PLAYERS }), []);
   const baseModel = useMemo(() => createMockShowModel(), []);
   const model = useMemo(() => {
     const ticked = tickIndex > 0 ? tickModel(baseModel, tickIndex) : baseModel;
@@ -281,6 +283,12 @@ export function ShowPreview() {
     return event ? freshEvent(event) : null;
   };
   const fire = (eventId: string) => {
+    // Spielzug-Demos (zweiter Beat, sketch-v18): ein oder mehrere Ereignisse desselben Moments.
+    if (eventId.startsWith('story:')) {
+      const now = Date.now();
+      queueRef.current.enqueue(storyDemoEvents(eventId, model, players, now), now);
+      return;
+    }
     const event = eventFor(eventId);
     if (event) queueRef.current.enqueue([event], Date.now());
   };
@@ -411,6 +419,14 @@ export function ShowPreview() {
             ))}
           </span>
         ))}
+        <span className="lsp-group">
+          <em>Spielzug</em>
+          {STORY_DEMOS.map((demo) => (
+            <button type="button" key={demo.id} onClick={() => fire(demo.id)}>
+              {demo.label}
+            </button>
+          ))}
+        </span>
         <span className="lsp-group">
           <button type="button" onClick={() => fire('table:5-7')}>Tabelle: Platz 5 ↔ 7</button>
         </span>

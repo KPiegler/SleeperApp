@@ -11,6 +11,8 @@ export interface ChipContent {
   icon: InsertIcon;
   label: string;
   value: string;
+  /** Führungswechsel: Wert klappt vom alten auf den neuen Stand um (gleich lang, links aufgefüllt). */
+  flip?: { from: string; to: string };
 }
 
 const BIG_PLAY: Record<BigPlayKind, { label: string; icon: InsertIcon }> = {
@@ -36,8 +38,13 @@ export function describeChip(event: LiveEvent, context: InsertContext): ChipCont
       return { ...base, icon: 'football', label: `Touchdown ${player(event.playerId)}`.trim(), value: signed(event.points) };
     case 'bigPlay':
       return { ...base, ...BIG_PLAY[event.kind], label: `${BIG_PLAY[event.kind].label} ${player(event.playerId)}`.trim(), value: signed(event.points) };
-    case 'leadChange':
-      return { ...base, icon: 'swap', label: 'Führungswechsel', value: `${formatPoints(event.scores[0])} : ${formatPoints(event.scores[1])}` };
+    case 'leadChange': {
+      const value = `${formatPoints(event.scores[0])} : ${formatPoints(event.scores[1])}`;
+      if (!event.previousScores) return { ...base, icon: 'swap', label: 'Führungswechsel', value };
+      const before = `${formatPoints(event.previousScores[0])} : ${formatPoints(event.previousScores[1])}`;
+      const width = Math.max(before.length, value.length);
+      return { ...base, icon: 'swap', label: 'Führungswechsel', value, flip: { from: before.padStart(width), to: value.padStart(width) } };
+    }
     case 'matchupFinal':
       return { ...base, icon: 'trophy', label: 'Final', value: `${formatPoints(event.scores[0])} : ${formatPoints(event.scores[1])}` };
     case 'matchupDecided':

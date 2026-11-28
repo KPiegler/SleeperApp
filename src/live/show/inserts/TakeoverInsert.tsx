@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { motion, stagger, usePresenceData, useReducedMotionConfig, type Variants } from 'motion/react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { readableTextOn } from '../format';
@@ -7,6 +7,8 @@ import { IDENTITY_EASE, layoutIds } from '../identity';
 import { Headshot, NflLogo, TeamAvatar } from '../media';
 import type { InsertContent, InsertFantasyTeam } from './insertContent';
 import { insertExit, type InsertExit } from './insertMotion';
+import { PlayStory } from './PlayStory';
+import type { PlayStory as Story } from './storyContent';
 
 const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const EASE_SLAM: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -115,11 +117,15 @@ export function TakeoverInsert({
   content,
   sharedHero,
   sharedScoresMatchupId,
+  story = null,
 }: {
   content: InsertContent;
   sharedHero: boolean;
   sharedScoresMatchupId: number | null;
+  /** Zweiter Beat: der Spielzug (sketch-v18); null = nur der klassische Aufbau. */
+  story?: Story | null;
 }) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotionConfig() ?? false;
   // Übergang zum nächsten Moment: unter Abdeckung sofort weg, beim Tausch gleicher Art nach oben raus, sonst Wisch.
   const exitKind = insertExit(usePresenceData() as InsertExit | undefined);
@@ -134,7 +140,8 @@ export function TakeoverInsert({
 
   return (
     <motion.div
-      className={`ls-to is-${content.type}`}
+      ref={stageRef}
+      className={`ls-to is-${content.type} ${story ? 'has-story' : ''}`}
       style={style}
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
@@ -201,6 +208,7 @@ export function TakeoverInsert({
         {content.kicker}
       </motion.div>
 
+      {/* Beat 2 (has-story): das große Wort rückt per CSS hoch und wird kleiner (show.css, ls-word-shrink). */}
       <div className="ls-to-word-wrap">
         {!reduce && (
           <motion.span
@@ -313,7 +321,7 @@ export function TakeoverInsert({
         </div>
         {content.counter && (
           <motion.div
-            className="ls-to-counter"
+            className={`ls-to-counter ${content.counter.value < 0 ? 'is-negative' : ''}`}
             initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'scale(0.85)' }}
             animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'scale(1)' }}
             transition={{ delay: BEAT.counter - 0.1, duration: 0.45, ease: EASE_SLAM }}
@@ -333,6 +341,8 @@ export function TakeoverInsert({
       </motion.div>
 
       {content.fantasy && heroIsPerson && <FantasyChip team={content.fantasy} delay={BEAT.fantasy} />}
+
+      {story && <PlayStory story={story} content={content} stageRef={stageRef} />}
     </motion.div>
   );
 }

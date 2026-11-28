@@ -11,6 +11,7 @@ import { formatClock } from './format';
 import { useIdle, useLatchedPerKey, useSizeClass } from './hooks';
 import { IdentityProvider, IDENTITY_TRANSITION, type IdentityState } from './identity';
 import { InsertLayer, useInsertVisibility } from './inserts/InsertLayer';
+import { describeStory } from './inserts/storyContent';
 import type { InsertContext, ShowPlayersMap } from './inserts/insertContent';
 import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { NflStrip } from './NflStrip';
@@ -109,7 +110,10 @@ export function LiveShow({
     () => ({ model, players, ownerMedia, ownerWalkup: features.isEnabled('ownerWalkup') }),
     [model, players, ownerMedia, features],
   );
-  const insert = useInsertVisibility(phase === 'live' ? activeInsert : null, onInsertDone, features.getParam<number>('touchdown', 'durationSec'));
+  const insertMoment = phase === 'live' ? activeInsert : null;
+  // Zweiter Beat (Spielzug-Story) verlängert die Standzeit; gleiche Auswahl wie im Insert.
+  const insertHasStory = useMemo(() => (insertMoment ? describeStory(insertMoment, insertContext) != null : false), [insertMoment, insertContext]);
+  const insert = useInsertVisibility(insertMoment, onInsertDone, features.getParam<number>('touchdown', 'durationSec'), insertHasStory);
   const insertHeadline = insert.visible?.headline ?? null;
 
   // Übergang zuerst: die Show zeigt den Regie-Stand, der gerade "auf Sendung" ist (Wechsel erst, wenn bedeckt).

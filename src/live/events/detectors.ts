@@ -3,7 +3,8 @@ import type { FeatureId } from '../settings/registry';
 import { computeLiveStandings } from './standings';
 import type { BaseStanding } from './standings';
 import type { LiveSnapshot, SnapshotMatchup, SnapshotSide } from './snapshot';
-import type { LiveEvent, LiveEventOf } from './types';
+import { playFromEspn } from './touchdownPlay';
+import type { LiveEvent, LiveEventOf, TouchdownPlay } from './types';
 
 export interface DetectorSettings {
   isEnabled(id: FeatureId): boolean;
@@ -504,6 +505,18 @@ const BIG_PLAY_LABEL: Record<'INT' | 'FUMBLE_LOST' | 'LONG_PLAY', string> = {
 };
 
 /** Neue Plays aus dem Play-by-Play → Touchdown-, Big-Play- und Ex-Spieler-Ereignisse (nur für Starter). */
+/** Spielzug-Story aus dem ESPN-Play (Art, Yards, Startpunkt, Rollen); fehlt, wenn der Typ unbekannt ist. */
+function touchdownPlayOf(play: BigPlay): { play?: TouchdownPlay } {
+  const base = playFromEspn({
+    rawType: play.rawType,
+    scoringPlay: play.scoringPlay === true,
+    statYardage: play.statYardage,
+    startYardsToEndzone: play.startYardsToEndzone ?? null,
+    scoringTeam: play.scoringTeam ?? null,
+  });
+  return base ? { play: { ...base, ...play.roles } } : {};
+}
+
 export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string>, ctx: DetectorContext, state: EngineState): LiveEvent[] {
   const events: LiveEvent[] = [];
   const at = ctx.now();
@@ -541,6 +554,8 @@ export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string
           points,
           involvedPlayerIds: starters,
           source: 'play',
+          pointsByPlayer: Object.fromEntries(starters.map((id) => [id, play.pointsByPlayerId[id] ?? 0])),
+          ...touchdownPlayOf(play),
         };
         events.push(touchdown);
       }

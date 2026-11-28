@@ -1,3 +1,5 @@
+import type { EspnTouchdownKind } from '../../lib/bigPlays';
+
 export type LiveEventType =
   | 'touchdown'
   | 'bigPlay'
@@ -20,6 +22,28 @@ export type LiveEventType =
 export type InsertStyle = 'takeover' | 'lowerThird' | 'cornerBug';
 
 export type BigPlayKind = 'INT' | 'FUMBLE_LOST' | 'LONG_PLAY';
+
+/**
+ * Wie ein TD entstand (Spielzug-Story im Takeover, Owner 2026-11-28, sketch-v18). `defense`/`specialTeams`
+ * = Socket-Stat ohne Spielzug-Details (def_td bzw. st_td/def_st_td); das ESPN-Play präzisiert später.
+ */
+export type TouchdownKind = EspnTouchdownKind | 'defense' | 'specialTeams';
+
+export interface TouchdownPlay {
+  kind: TouchdownKind;
+  /** Länge des Spielzugs (Pass/Lauf) bzw. des Returns. */
+  yards: number | null;
+  /** Start: Yards bis zur Endzone, in die gepunktet wurde. */
+  fromYardsToEndzone: number | null;
+  passerId?: string;
+  receiverId?: string;
+  rusherId?: string;
+  /** Sleeper-Kürzel der punktenden Defense (Return-TDs) = DEF-Spieler-ID. */
+  defenseTeam?: string;
+}
+
+/** Sleeper-Stat-Zähler, deren +1 einen Touchdown bedeutet. */
+export type TouchdownStat = 'pass_td' | 'rush_td' | 'rec_td' | 'def_td' | 'def_st_td' | 'st_td';
 
 export interface LiveEventBase {
   /** Stabil über Polls hinweg - gleicher Auslöser ergibt gleiche ID (Dedupe, Persistenz). */
@@ -50,6 +74,12 @@ export type LiveEvent =
       involvedPlayerIds?: string[];
       /** stat = Sleeper-Socket (TD-Zähler +1, sofort), play = ESPN-Play-by-play (mit Spielzug-Text). Fehlt = play. */
       source?: 'stat' | 'play';
+      /** Welcher Zähler stieg (nur source = stat). */
+      stat?: TouchdownStat;
+      /** Spielzug-Details; fehlt bei älteren gespeicherten Events. */
+      play?: TouchdownPlay;
+      /** Punkte je beteiligtem Starter (Passer und Fänger getrennt). */
+      pointsByPlayer?: Record<string, number>;
     })
   | (LiveEventBase & { type: 'bigPlay'; kind: BigPlayKind; playText: string; points: number | null })
   | (LiveEventBase & {

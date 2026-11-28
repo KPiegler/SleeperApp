@@ -169,3 +169,26 @@ describe('MomentQueue (smart alerts)', () => {
     expect(queue.next(7_000, { handoff: true })?.headline.id).toBe('b');
   });
 });
+
+describe('MomentQueue: passer and receiver in different matchups', () => {
+  it('the receiver’s touchdown joins the passer’s moment instead of opening a second insert', () => {
+    const queue = new MomentQueue(SMART);
+    const passer = ev.touchdown('td-stat:mahomes:pass_td:1', 'mahomes', { source: 'stat', stat: 'pass_td', nflTeam: 'KC', occurredAt: 1_000, matchupId: 2, rosterIds: [2] });
+    const receiver = ev.touchdown('td-stat:kelce:rec_td:1', 'kelce', { source: 'stat', stat: 'rec_td', nflTeam: 'KC', occurredAt: 1_500, matchupId: 1, rosterIds: [1] });
+    queue.enqueue([passer], 0);
+    queue.enqueue([receiver], 400);
+    const moment = queue.next(500);
+    expect(moment?.headline).toMatchObject({ playerId: 'kelce', involvedPlayerIds: ['kelce', 'mahomes'] });
+    queue.finishActive(9_000);
+    expect(queue.next(9_000)).toBeNull();
+  });
+});
+
+it('a late receiver counter after the passer’s insert ended is not swallowed (it is no duplicate)', () => {
+  const queue = new MomentQueue(SMART);
+  queue.enqueue([ev.touchdown('td-stat:mahomes:pass_td:1', 'mahomes', { source: 'stat', stat: 'pass_td', nflTeam: 'KC', occurredAt: 1_000, matchupId: 2, rosterIds: [2] })], 0);
+  queue.next(0);
+  queue.finishActive(100);
+  queue.enqueue([ev.touchdown('td-stat:kelce:rec_td:1', 'kelce', { source: 'stat', stat: 'rec_td', nflTeam: 'KC', occurredAt: 3_000, matchupId: 1, rosterIds: [1] })], 200);
+  expect(queue.next(200)?.headline.playerId).toBe('kelce');
+});
