@@ -9,12 +9,12 @@ Owner-approved 2026-11-27 (sketch v7; round 3 changes: sketch v8 Spotlight + v11
 ## Screens
 | View | Structure (top → bottom, left → right) |
 |---|---|
-| all | one-line top bar: league logo 26 · league · Week N · Simulation/Live · Stand hh:mm · N live · mode switch (Auto Spotlight Konferenz Ticker, pin) right |
+| all | one-line top bar: league logo 26 · league · Week N · Simulation/Live · Stand hh:mm · N live · Auto only: why line (orange dot + muted 18, ellipsis, max 440; owner 2026-11-27 "only small") · mode switch (Auto Spotlight Konferenz Ticker, pin) right |
 | Spotlight | top bar / 5 result boxes over the main area / spotlight panel (header: teams + score + win bar + leverage line; two player lists) · right column full height (Playoff-Rennen, Verlauf) / NFL strip |
-| Konferenz | top bar / 3×2 grid of 6 equal widgets: 5 matchup widgets + Playoff-Rennen widget; no result boxes, no Verlauf / NFL strip |
+| Konferenz | top bar / 3 columns × 2 widgets: 5 matchup widgets + Playoff-Rennen widget (row-major order, columns fixed); no result boxes, no Verlauf / NFL strip. Inactive matchup (nobody can score: halftime, pause, opponent has ball; `DirectorState.inactive`) collapses to reason + header + win bar if another widget in its column is active; active matchup in that column grows (owner 2026-11-28, sketch-v16 `.scratch/smart-director/design/`) |
 | Ticker | top bar / 5 matchup cards full height (result box as card header, two team lists side by side split by 1px rule, all 10 starters each in roster-slot order) / NFL strip |
 | result box | owner A avatar + name over score (left) · owner B (right, mirrored); win bar + both % under; selected = surface-2 + border .35 |
-| Konferenz widget | reason line (dot + text) / owner A · score A · score B · owner B / win bar 5 (no %) / two team lists side by side: live-with-ball rows (photo 30 + # pill, short name, RZ tag, points 26), then idle live, done, pre as one-column lines (18) |
+| Konferenz widget | reason line (dot + text; grey dot when inactive) / owner A · score A · score B · owner B / win bar 5 (no %) / two team lists side by side: live-with-ball rows (photo 30 + # pill, short name, RZ tag, points 26), then idle live, done, pre as one-column lines (18). Grown: live-with-ball rows two-line (photo 40, name over stat line or Red Zone + clock 15, points 30), idle live as muted rows (photo 30, points 22), as far as the height allows (`grownSideLayout`) |
 | Takeover inserts | full screen: touchdown, final, season record |
 | Scene takeovers (sketch-v15, `SceneInsert`) | full screen, 7.5 s: win-prob swing, lead change, decided, playoff race (in/out/clinched/eliminated), big play/INT/fumble. Frame: team-colour band right edge only (22 % + 2.4 % + 0.6 % ink seam, skew −14°), content on opaque `--bg`, kicker (avatar + owner) + word 132 condensed 900 uppercase; colour + headline = team that benefits; one signature shape each: swing = split bar, lead = two crossing lanes, decided = goal line, playoff = seeds around cut line, big play = field with run line. Values start at the real previous state; no count-up from 0 except yards along the run |
 | Panel inserts | ≈ 35 % screen height: milestones, ex-player, bench check, team milestone |
@@ -91,12 +91,12 @@ Radius: tiles/cards 14, panels 18, live rows/chips 12, small pills 999. Nested r
 | just scored | live row with live tint + ring for 1.5 s, then normal |
 | done | one small line: pos, #no, name, points (muted) |
 | pre | one small line: pos, #no, name, kickoff (dim) |
-Order inside a side (Spotlight, Konferenz): live on field, live off field, done, pre. All starters always visible.
+Order inside a side (Spotlight, Konferenz): live on field, live off field, done, pre. All starters always visible, except a collapsed inactive Konferenz widget (header only, owner 2026-11-28).
 Photos: Sleeper CDN `sleepercdn.com/content/nfl/players/thumb/{id}.jpg` (DEF: `sleepercdn.com/images/team_logos/nfl/{abbr}.png`), fallback ESPN headshot, then initials. Undocumented by Sleeper (docs list avatars only) → fallback chain mandatory.
 
 ## Motion
 Motion v14 (`motion/react`). One easing `cubic-bezier(0.22, 1, 0.36, 1)`; 300–600 ms; stagger 40–60 ms. Base layout static: no loops, pulses, marquees.
-Shared elements (`layoutId`): `matchup-{id}-score-{rosterId}` (one per side: tile/card stack them, spotlight puts them side by side), `matchup-{id}-winbar`, `matchup-{id}-panel` (card ↔ spotlight background), `team-{rosterId}-avatar`, `player-{id}`, `player-{id}-photo`, `player-{id}-number`, `seed-{rosterId}`. Exactly one element owns an id at a time (`identityHost()` in `src/live/show/identity.tsx`). Konferenz widget ↔ spotlight (owner: keep), result box → spotlight switch = crossfade 300 ms (no shared-element morph from the boxes; H5), small line ↔ live row, live row ↔ TD takeover, score ↔ FINAL, playoff panel ↔ big table (reorder 600 ms, stagger 60 ms, hold 6 s). Reduced-motion setting → crossfade only.
+Shared elements (`layoutId`): `matchup-{id}-score-{rosterId}` (one per side: tile/card stack them, spotlight puts them side by side), `matchup-{id}-winbar`, `matchup-{id}-panel` (card ↔ spotlight background), `team-{rosterId}-avatar`, `player-{id}`, `player-{id}-photo`, `player-{id}-number`, `seed-{rosterId}`. Exactly one element owns an id at a time (`identityHost()` in `src/live/show/identity.tsx`). Konferenz widget ↔ spotlight (owner: keep), result box → spotlight switch = crossfade 300 ms (no shared-element morph from the boxes; H5), small line ↔ live row, live row ↔ TD takeover, score ↔ FINAL, playoff panel ↔ big table (reorder 600 ms, stagger 60 ms, hold 6 s). Konferenz collapse/grow (sketch-v16): panel surface + Playoff panel morph size (`layout`), header/why/win bar/lists glide (`layout="position"`, no scaling of text), lists fade (exit 150 ms); identity easing 500 ms. Reduced-motion setting → crossfade only.
 
 ## Eye path
 1 result boxes / widget scores (all scores) → 2 spotlight score / Konferenz scores → 3 live players → 4 playoff race → 5 Verlauf → 6 small lines, NFL strip.

@@ -5,7 +5,14 @@ export interface EspnSituation {
   isRedZone?: boolean;
   possession?: string;
   downDistanceText?: string;
+  /** Nur in Play-Daten (Summary/Simulation); das Live-Scoreboard liefert stattdessen `yardLine`. */
   yardsToEndzone?: number;
+  /** 1-4; -1 = kein Snap angesetzt (nach Score, vor Kickoff). */
+  down?: number;
+  distance?: number;
+  /** 0-100 ab der Goal Line des Heimteams (live verifiziert 27.11.2026). */
+  yardLine?: number;
+  lastPlay?: { type?: { text?: string } };
 }
 
 export interface EspnCompetitor {
@@ -20,8 +27,11 @@ export interface EspnScoreboardEvent {
   date?: string;
   status: {
     displayClock?: string;
+    /** Restzeit im Viertel in Sekunden. */
+    clock?: number;
     period?: number;
-    type: { state: 'pre' | 'in' | 'post'; shortDetail?: string };
+    /** `name` z.B. STATUS_IN_PROGRESS, STATUS_END_PERIOD, STATUS_HALFTIME, STATUS_FINAL. */
+    type: { state: 'pre' | 'in' | 'post'; name?: string; shortDetail?: string };
   };
   competitions: Array<{
     competitors: EspnCompetitor[];

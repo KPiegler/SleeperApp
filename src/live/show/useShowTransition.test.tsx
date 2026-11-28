@@ -11,6 +11,8 @@ const director = (view: DirectorState['view'], matchupId: number, reason = ''): 
   reasonByMatchup: { [matchupId]: reason },
   upNext: [],
   pinnedUntil: null,
+  viewReason: null,
+  inactive: [],
 });
 
 beforeEach(() => vi.useFakeTimers());

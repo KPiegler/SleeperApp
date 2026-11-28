@@ -8,6 +8,7 @@ import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { winProbability } from '../../lib/winProbability';
 import type { MeanVariance } from '../../lib/winProbability';
 import type { LiveSnapshot, SnapshotSide } from '../events/snapshot';
+import { parseGameSituation } from './gameSituation';
 import type { BaseStanding, LiveStanding } from '../events/standings';
 import type { LiveEvent } from '../events/types';
 import type { ShowDataStatus, ShowGame, ShowLeverage, ShowMatchup, ShowModel, ShowPlayer, ShowSide } from '../show/model';
@@ -245,6 +246,7 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
       downDistance: state === 'in' ? (situation?.downDistanceText ?? null) : null,
       broadcast: competition?.broadcasts?.flatMap((b) => b.names ?? [])[0] ?? null,
       leagueStarters: (startersByTeam.get(homeAbbr) ?? 0) + (startersByTeam.get(awayAbbr) ?? 0),
+      situation: parseGameSituation(event),
     };
   });
 

@@ -73,6 +73,25 @@ export interface ShowMatchup {
   leverage: ShowLeverage | null;
 }
 
+/** `play` = Snap steht an; `break` = Timeout, Viertelende, nach Score/vor Kickoff; `halftime`. */
+export type GamePhase = 'pre' | 'play' | 'break' | 'halftime' | 'post';
+
+export interface ShowGameSituation {
+  phase: GamePhase;
+  period: number | null;
+  /** Restzeit im Viertel in Sekunden. */
+  clockSeconds: number | null;
+  /** Sleeper-Kürzel des Teams mit Ball; null = unbekannt. */
+  possession: string | null;
+  yardsToEndzone: number | null;
+  /** 1-4; null = kein Snap angesetzt oder unbekannt. */
+  down: number | null;
+  distance: number | null;
+  goalToGo: boolean;
+  /** Punkte der Offense minus Defense im NFL-Spiel. */
+  offenseScoreDiff: number | null;
+}
+
 export interface ShowGame {
   eventId: string;
   home: { abbr: string; score: number };
@@ -86,6 +105,7 @@ export interface ShowGame {
   broadcast: string | null;
   /** Anzahl Liga-Starter in diesem Spiel. */
   leagueStarters: number;
+  situation: ShowGameSituation;
 }
 
 export interface ShowStandingRow {

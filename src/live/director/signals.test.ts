@@ -23,43 +23,48 @@ describe('eventToSignal', () => {
 });
 
 describe('toDirectorMatchups', () => {
-  it('does not count a defense as red-zone heat while its own offense has the ball (review #4)', () => {
-    const model = {
-      matchups: [
-        {
-          matchupId: 1,
-          closeness: 0.5,
-          livePlayers: 2,
-          finished: false,
-          leverage: null,
-          sides: [
-            { points: 10, starters: [{ status: 'live', onField: true, redZone: '1st & Goal' }, { status: 'live', onField: false, redZone: '1st & Goal' }] },
-            null,
-          ],
-        },
-      ],
-    } as unknown as ShowModel;
-    expect(toDirectorMatchups(model)[0].redZonePlayers).toBe(1);
+  const game = (phase: 'play' | 'halftime', possession: string) => ({
+    eventId: 'kc-buf',
+    home: { abbr: 'KC', score: 0 },
+    away: { abbr: 'BUF', score: 0 },
+    situation: { phase, period: 2, clockSeconds: 600, possession, yardsToEndzone: 3, down: 1, distance: 3, goalToGo: true, offenseScoreDiff: 0 },
   });
-
-  it('derives closeness, live/idle/red-zone players, finished and margin from the show model (H7)', () => {
-    const model = {
+  const model = (phase: 'play' | 'halftime', possession: string) =>
+    ({
+      playoffTeams: 6,
+      games: [game(phase, possession)],
       matchups: [
         {
           matchupId: 1,
           closeness: 0.8,
-          livePlayers: 3,
+          livePlayers: 2,
           finished: false,
           leverage: null,
           sides: [
-            { points: 104.18, starters: [{ status: 'live', onField: false, redZone: null }, { status: 'live', onField: true, redZone: '1st & Goal' }] },
-            { points: 101.76, starters: [{ status: 'live', onField: null, redZone: null }, { status: 'done', onField: null, redZone: null }] },
+            { points: 104.18, winProbability: 0.6, liveSeed: 2, starters: [{ playerId: 'k', name: 'Travis Kelce', position: 'TE', nflTeam: 'KC', status: 'live' }] },
+            { points: 101.76, winProbability: 0.4, liveSeed: 3, starters: [{ playerId: 'd', name: 'Bills D/ST', position: 'DEF', nflTeam: 'BUF', status: 'live' }, { playerId: 'x', name: 'X', position: 'WR', nflTeam: 'KC', status: 'done' }] },
           ],
         },
       ],
-    } as unknown as ShowModel;
-    expect(toDirectorMatchups(model)).toEqual([
-      { matchupId: 1, closeness: 0.8, livePlayers: 3, idlePlayers: 1, redZonePlayers: 1, finished: false, margin: expect.closeTo(2.42, 2) },
-    ]);
+    }) as unknown as ShowModel;
+
+  it('derives closeness, margin and the game-situation tension, driver and goal-line cut-in from the show model', () => {
+    const [result] = toDirectorMatchups(model('play', 'KC'));
+    expect(result).toMatchObject({
+      matchupId: 1,
+      closeness: 0.8,
+      livePlayers: 2,
+      finished: false,
+      margin: expect.closeTo(2.42, 2),
+      canScore: true,
+      halftime: false,
+      driver: '1st & Goal Kelce',
+      imminent: { key: 'kc-buf:2:KC', label: '1st & Goal Kelce' },
+    });
+    expect(result.tension).toBeGreaterThan(30);
+  });
+
+  it('marks a matchup whose live players are all at halftime', () => {
+    expect(toDirectorMatchups(model('halftime', 'KC'))[0]).toMatchObject({ halftime: true, canScore: false, tension: 0 });
   });
 });

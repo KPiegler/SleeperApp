@@ -95,10 +95,15 @@ export function PlayoffPanel({
 }) {
   const rows = standings.slice().sort((left, right) => left.seed - right.seed);
   return (
-    <section className="ls-panel ls-playoff">
-      <h2>Playoff-Rennen</h2>
-      <p className="ls-panel-sub">wenn es jetzt endet</p>
-      <ol className={`ls-seeds ${lent ? 'is-lent' : ''}`}>
+    // Wächst/schrumpft in der Konferenz mit der Spalte (sketch-v16): Fläche morpht, Inhalt gleitet unverzerrt.
+    <motion.section layout transition={IDENTITY_TRANSITION} className="ls-panel ls-playoff">
+      <motion.h2 layout="position" transition={IDENTITY_TRANSITION}>
+        Playoff-Rennen
+      </motion.h2>
+      <motion.p layout="position" transition={IDENTITY_TRANSITION} className="ls-panel-sub">
+        wenn es jetzt endet
+      </motion.p>
+      <motion.ol layout="position" transition={IDENTITY_TRANSITION} className={`ls-seeds ${lent ? 'is-lent' : ''}`}>
         {rows.map((row, index) => (
           <Fragment key={row.rosterId}>
             {index === playoffTeams && <li className="ls-seed-cut" aria-label="Playoff-Linie" />}
@@ -109,8 +114,8 @@ export function PlayoffPanel({
             </SeedRow>
           </Fragment>
         ))}
-      </ol>
-    </section>
+      </motion.ol>
+    </motion.section>
   );
 }
 

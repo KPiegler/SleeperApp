@@ -5,6 +5,7 @@ import type {
   OwnerMedia,
   PlayerGameStatus,
   ShowGame,
+  ShowGameSituation,
   ShowLeverage,
   ShowMatchup,
   ShowModel,
@@ -218,6 +219,11 @@ const RED_ZONE: Record<string, string> = {
   KC: '1st & Goal at BUF 4',
   BAL: '2nd & 6 at CLE 14',
 };
+/** Mock-Situation je Team mit Ball: [yardsToEndzone, down, distance, goalToGo]. */
+const MOCK_SITUATION: Record<string, readonly [number, number, number, boolean]> = {
+  KC: [4, 1, 4, true],
+  BAL: [14, 2, 6, false],
+};
 const POSSESSION: Record<string, string> = { 'KC-BUF': 'KC', 'DAL-PHI': 'PHI', 'PIT-CIN': 'PIT', 'CHI-MIN': 'MIN', 'CLE-BAL': 'BAL', 'TB-ATL': 'TB', 'NYG-WAS': 'NYG' };
 
 /** Mulberry32: kleiner, deterministischer Zufall für die Mock-Werte. */
@@ -264,6 +270,21 @@ function statLineFor(position: PoolPlayer['position'], points: number, random: (
   }
 }
 
+function mockSituation(state: ShowGame['state'], possession: string | null): ShowGameSituation {
+  const [yardsToEndzone, down, distance, goalToGo] = (possession && MOCK_SITUATION[possession]) || [55, 1, 10, false];
+  return {
+    phase: state === 'in' ? 'play' : state,
+    period: state === 'in' ? 3 : null,
+    clockSeconds: state === 'in' ? 252 : null,
+    possession,
+    yardsToEndzone: possession ? yardsToEndzone : null,
+    down: possession ? down : null,
+    distance: possession ? distance : null,
+    goalToGo: possession ? goalToGo : false,
+    offenseScoreDiff: possession ? 0 : null,
+  };
+}
+
 function buildGames(): ShowGame[] {
   return GAME_SEEDS.map(([away, home, state, label, awayScore, homeScore, broadcast], index) => {
     const possession = state === 'in' ? POSSESSION[`${away}-${home}`] ?? null : null;
@@ -279,6 +300,7 @@ function buildGames(): ShowGame[] {
       downDistance: redZone && possession ? RED_ZONE[possession] : null,
       broadcast,
       leagueStarters: 0,
+      situation: mockSituation(state, possession),
     };
   });
 }

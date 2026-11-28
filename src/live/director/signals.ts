@@ -1,6 +1,7 @@
 import type { LiveEvent, LiveEventType } from '../events/types';
 import type { ShowModel } from '../show/model';
 import type { DirectorMatchup, DirectorSignal } from './director';
+import { lastName, matchupTension } from './tension';
 
 /** Wie stark ein Ereignis ein Matchup ins Spotlight zieht (ab 30 darf es zwischenschalten). */
 const WEIGHTS: Partial<Record<LiveEventType, number>> = {
@@ -18,11 +19,6 @@ const WEIGHTS: Partial<Record<LiveEventType, number>> = {
 };
 
 const BIG_PLAY_LABELS = { INT: 'Interception', FUMBLE_LOST: 'Fumble', LONG_PLAY: 'Big Play' } as const;
-
-function lastName(fullName: string): string {
-  const parts = fullName.trim().split(/\s+/);
-  return parts.length > 1 ? parts.slice(1).join(' ') : fullName;
-}
 
 /** Live-Ereignis → Signal für die Konferenz-Regie (null, wenn es kein Matchup betrifft oder nicht zählt). */
 export function eventToSignal(event: LiveEvent, now: number, playerName: (id: string) => string): DirectorSignal | null {
@@ -62,15 +58,20 @@ export function eventToSignal(event: LiveEvent, now: number, playerName: (id: st
 
 export function toDirectorMatchups(model: ShowModel): DirectorMatchup[] {
   return model.matchups.map((m) => {
-    const live = m.sides.flatMap((side) => side?.starters ?? []).filter((player) => player.status === 'live');
+    const tension = matchupTension(m, model.games, model.playoffTeams);
+    const liveTeams = m.sides.flatMap((side) => side?.starters ?? []).filter((player) => player.status === 'live').map((player) => player.nflTeam);
+    const gameOf = (team: string | null) => model.games.find((game) => game.home.abbr === team || game.away.abbr === team);
     return {
       matchupId: m.matchupId,
       closeness: m.closeness,
       livePlayers: m.livePlayers,
-      idlePlayers: live.filter((player) => player.onField === false).length,
-      redZonePlayers: live.filter((player) => player.redZone != null && player.onField !== false).length,
       finished: m.finished,
       margin: Math.abs((m.sides[0]?.points ?? 0) - (m.sides[1]?.points ?? 0)),
+      tension: tension.tension,
+      canScore: tension.canScore,
+      halftime: liveTeams.length > 0 && liveTeams.every((team) => gameOf(team)?.situation.phase === 'halftime'),
+      driver: tension.driver,
+      imminent: tension.imminent,
     };
   });
 }

@@ -6,7 +6,10 @@ import type { LiveEvent } from '../events/types';
 import type { ShowModel } from '../show/model';
 
 const model = {
-  matchups: [1, 2].map((matchupId) => ({ matchupId, closeness: 0.3, livePlayers: 2, finished: false, leverage: null, sides: [{ points: 50 }, { points: 40 }] })),
+  matchups: [1, 2].map((matchupId) => ({ matchupId, closeness: 0.3, livePlayers: 2, finished: false, leverage: null, sides: [{ points: 50, starters: [] }, { points: 40, starters: [] }] })),
+  games: [],
+  playoffTeams: 6,
+  status: { source: 'sim', lastUpdated: null, stale: false, now: 0 },
 } as unknown as ShowModel;
 
 const touchdown = (id: string, matchupId: number): LiveEvent =>

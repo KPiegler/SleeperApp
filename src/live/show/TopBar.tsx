@@ -15,10 +15,16 @@ function PinIcon() {
   );
 }
 
-/** Welche Regie läuft, ist ein Matchup angepinnt - rechts in der Kopfzeile. */
+/** Welche Regie läuft, warum (Auto, klein), ist ein Matchup angepinnt - rechts in der Kopfzeile. */
 function ModeIndicator({ director }: { director: DirectorState }) {
   return (
     <span className="ls-mode" role="group" aria-label={`Regie: ${MODE_LABEL[director.mode]}`}>
+      {director.viewReason && (
+        <span className="ls-mode-why" title="Warum die Auto-Regie das gerade zeigt">
+          <span className="ls-dot" />
+          <span className="ls-ellipsis">{director.viewReason}</span>
+        </span>
+      )}
       {director.pinnedUntil != null && (
         <span className="ls-mode-pin" title={`Angepinnt bis ${formatClock(director.pinnedUntil)}`}>
           <PinIcon />

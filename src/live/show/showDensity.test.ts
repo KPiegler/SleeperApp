@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SPOTLIGHT_DENSITY_METRICS, spotlightDensity, WIDGET_METRICS, widgetSideLayout } from './showDensity';
+import { grownSideLayout, SPOTLIGHT_DENSITY_METRICS, spotlightDensity, WIDGET_METRICS, widgetSideLayout } from './showDensity';
 
 describe('widgetSideLayout (Konferenz widget, one team)', () => {
   it('gives every on-field player a row when there is room', () => {
@@ -37,5 +37,17 @@ describe('spotlightDensity', () => {
   it('fits ten live players per side', () => {
     expect(spotlightDensity([{ live: 10, idle: 0, rest: 0 }, { live: 10, idle: 0, rest: 0 }], 580)).toBe('tight');
     expect(10 * SPOTLIGHT_DENSITY_METRICS.tight.row).toBeLessThanOrEqual(580);
+  });
+});
+
+describe('grownSideLayout (sketch-v16)', () => {
+  it('room for everything: all on-field players detailed, sideline as rows', () => {
+    expect(grownSideLayout(3, 2, 4, 700)).toEqual({ detailedCount: 3, idleRowCount: 2 });
+  });
+
+  it('tight: sideline rows drop to lines first, then detailed rows', () => {
+    expect(grownSideLayout(3, 2, 4, 3 * 58 + 4 * 26 + 2 * 26 + 14)).toEqual({ detailedCount: 3, idleRowCount: 0 });
+    // 1 × 58 + (2 + 2 + 4) × 26 + 14 = 280
+    expect(grownSideLayout(3, 2, 4, 290)).toEqual({ detailedCount: 1, idleRowCount: 0 });
   });
 });

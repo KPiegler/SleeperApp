@@ -79,6 +79,7 @@ export function createSimFeed(recording: GameDayRecording, clock: SimClock, fall
                     yardsToEndzone: last.yardsToEndzone ?? undefined,
                     downDistanceText: last.downDistanceText ?? undefined,
                     isRedZone: last.yardsToEndzone != null && last.yardsToEndzone <= RED_ZONE_YARDS,
+                    lastPlay: { type: { text: last.typeText } },
                   }
                 : undefined,
           },

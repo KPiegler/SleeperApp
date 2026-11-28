@@ -190,9 +190,21 @@
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 16);
+  min-width: 0;
   margin-left: auto;
   font-size: calc(var(--u) * 15);
   color: var(--show-dim);
+}
+
+/* Warum die Auto-Regie das zeigt: klein, gedämpft, Punkt wie bei den Konferenz-Gründen. */
+.ls-mode-why {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  min-width: 0;
+  max-width: calc(var(--u) * 440);
+  font-size: calc(var(--u) * 18);
+  color: var(--show-muted);
 }
 
 .ls-mode .is-on {
@@ -761,14 +773,35 @@
   line-height: 1.3;
 }
 
-/* Konferenz (sketch-v11): 3 × 2 gleich große Widgets, das sechste ist das Playoff-Rennen. */
+/* Konferenz (sketch-v11/v16): 3 Spalten à 2 Widgets, das sechste ist das Playoff-Rennen. Inaktive
+   Matchups klappen auf ihren Kopf ein, das aktive Widget der Spalte wächst. */
 .ls-conf {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
   gap: calc(var(--u) * 16);
   height: 100%;
   min-height: 0;
+}
+
+.ls-conf-col {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 16);
+  min-width: 0;
+  min-height: 0;
+}
+
+.ls-conf-col > * {
+  flex: 1 1 0;
+}
+
+.ls-conf-col > .ls-widget.is-collapsed {
+  flex: none;
+}
+
+/* Niemand kann punkten: Grund mit grauem statt orangem Punkt (orange bleibt echten Ereignissen). */
+.ls-widget.is-inactive .ls-widget-why .ls-dot {
+  background: var(--show-dim);
 }
 
 .ls-widget {
@@ -912,6 +945,50 @@
   font-weight: 700;
 }
 
+/* Gewachsenes Widget (sketch-v16): zweizeilig wie Spotlight kompakt - Foto 40, Statlinie + Uhr, Punkte 30. */
+.ls-wrow.is-detailed {
+  padding-top: calc(var(--u) * 4);
+  padding-bottom: calc(var(--u) * 4);
+}
+
+.ls-wrow.is-detailed .ls-wrow-photo {
+  --photo: calc(var(--u) * 40);
+}
+
+.ls-wrow-text {
+  display: grid;
+  min-width: 0;
+  grid-column: span 2;
+}
+
+.ls-wrow-meta {
+  font-size: calc(var(--u) * 15);
+  color: var(--show-muted);
+}
+
+.ls-wrow.is-detailed .ls-wrow-pt {
+  font-size: calc(var(--u) * 30);
+}
+
+/* Live an der Seitenlinie als Reihe: gedämpft, ohne Nummer. */
+.ls-wrow.is-idle {
+  background: rgb(26 36 56 / 0.5);
+}
+
+.ls-wrow.is-idle .ls-wrow-photo {
+  opacity: 0.7;
+}
+
+.ls-wrow.is-idle .ls-wrow-name,
+.ls-wrow.is-idle .ls-wrow-pt {
+  color: var(--show-muted);
+}
+
+.ls-wrow.is-idle .ls-wrow-pt {
+  font-size: calc(var(--u) * 22);
+  font-weight: 600;
+}
+
 .ls-wlist .ls-lines {
   margin-top: calc(var(--u) * 2);
   padding: calc(var(--u) * 4) calc(var(--u) * 6) 0;
@@ -945,7 +1022,7 @@
 }
 
 /* Playoff-Rennen als sechstes Widget. */
-.ls-conf > .ls-panel {
+.ls-conf-col > .ls-panel {
   padding: calc(var(--u) * 16) calc(var(--u) * 20);
   border-radius: calc(var(--u) * 14);
 }

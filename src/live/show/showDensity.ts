@@ -20,6 +20,26 @@ export const WIDGET_METRICS = {
   overhead: 14,
 };
 
+/** Gewachsenes Widget (sketch-v16): zweizeilige Reihe (Foto 40) bzw. gedämpfte Seitenlinien-Reihe (Foto 30). */
+export const GROWN_WIDGET_METRICS = {
+  detailedRow: 58,
+  idleRow: 40,
+};
+
+/**
+ * Gewachsenes Widget: erst alle Spieler auf dem Feld zweizeilig, dann die Seitenlinie als Reihen;
+ * passt es nicht, fällt zuerst die Seitenlinie auf Zeilen zurück, dann die zweizeiligen Reihen.
+ */
+export function grownSideLayout(onField: number, idle: number, lines: number, budget: number): { detailedCount: number; idleRowCount: number } {
+  const height = (detailed: number, idleRows: number) =>
+    detailed * GROWN_WIDGET_METRICS.detailedRow + idleRows * GROWN_WIDGET_METRICS.idleRow + (onField - detailed + idle - idleRows + lines) * WIDGET_METRICS.line + WIDGET_METRICS.overhead;
+  let detailedCount = onField;
+  let idleRowCount = idle;
+  while (idleRowCount > 0 && height(detailedCount, idleRowCount) > budget) idleRowCount -= 1;
+  while (detailedCount > 0 && height(detailedCount, idleRowCount) > budget) detailedCount -= 1;
+  return { detailedCount, idleRowCount };
+}
+
 /** Fallback, bis die Spaltenhöhe gemessen ist (1080er-Einheiten). */
 export const WIDGET_SIDE_BUDGET = 330;
 

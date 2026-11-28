@@ -159,13 +159,36 @@ export function SmallLine({ player, shared, compact = false }: { player: ShowPla
 }
 
 /** Konferenz-Widget: Live-Spieler auf dem Feld; morpht beim Wechsel ins Spotlight in die große Zeile. */
-export function WidgetRow({ player, players, shared, showRedZone }: { player: ShowPlayer; players: ShowPlayersMap; shared: boolean; showRedZone: boolean }) {
+/**
+ * Konferenz-Reihe. `detailed` (gewachsenes Widget, sketch-v16): zweizeilig mit Statlinie bzw. Red Zone
+ * und Uhr wie im Spotlight; `idle`: live an der Seitenlinie, gedämpft.
+ */
+export function WidgetRow({
+  player,
+  players,
+  shared,
+  showRedZone,
+  variant = 'plain',
+}: {
+  player: ShowPlayer;
+  players: ShowPlayersMap;
+  shared: boolean;
+  showRedZone: boolean;
+  variant?: 'plain' | 'detailed' | 'idle';
+}) {
   const ids = usePlayerLayoutIds(player.playerId, shared);
   return (
-    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-wrow ${player.justScored ? 'is-scored' : ''}`}>
-      <PlayerPhoto player={player} players={players} ids={ids} className="ls-wrow-photo" />
-      <span className="ls-wrow-name ls-ellipsis">{player.shortName}</span>
-      {showRedZone && player.redZone && <span className="ls-wrow-rz">RZ</span>}
+    <motion.li layoutId={ids.row} transition={IDENTITY_TRANSITION} className={`ls-wrow is-${variant} ${player.justScored ? 'is-scored' : ''}`}>
+      <PlayerPhoto player={player} players={players} ids={ids} className="ls-wrow-photo" showNumber={variant !== 'idle'} />
+      {variant === 'detailed' ? (
+        <span className="ls-wrow-text">
+          <span className="ls-wrow-name ls-ellipsis">{player.shortName}</span>
+          <span className="ls-wrow-meta ls-ellipsis">{liveMeta(player, showRedZone)}</span>
+        </span>
+      ) : (
+        <span className="ls-wrow-name ls-ellipsis">{player.shortName}</span>
+      )}
+      {variant === 'plain' && showRedZone && player.redZone && <span className="ls-wrow-rz">RZ</span>}
       <span className="ls-wrow-pt">{formatPoints(player.points)}</span>
     </motion.li>
   );

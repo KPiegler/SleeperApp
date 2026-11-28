@@ -84,6 +84,8 @@ function freshEvent(event: LiveEvent): LiveEvent {
   return { ...event, id: `${event.id}-${Date.now()}` };
 }
 
+const MOCK_INACTIVE_REASONS = ['Halbzeit', 'Gegner hat den Ball'];
+
 function readSearch(): URLSearchParams {
   return new URLSearchParams(window.location.search);
 }
@@ -100,7 +102,32 @@ function upNextAfter(matchupId: number, matchupIds: number[]): number[] {
  * Mock-Regie für die Vorschau: dieselben Kommandos wie die echte Regie, aber ohne Automatik.
  * Fokus pinnt wie im Live-Betrieb für 5 Minuten.
  */
+/** Vorschau-Regie erklärt sich wie die echte: im Auto-Modus eine kleine Grund-Zeile. */
+function withViewReason(state: Omit<DirectorState, 'viewReason'>): DirectorState {
+  const viewReason =
+    state.mode !== 'auto' ? null : state.view === 'spotlight' ? (state.matchupId === null ? null : state.reasonByMatchup[state.matchupId] || null) : 'Mehrere gleich spannend';
+  return { ...state, viewReason };
+}
+
+/** Vorschau: Matchup als "niemand kann punkten" umschalten - zeigt Einklappen/Wachsen in der Konferenz (sketch-v16). */
+function toggleMockInactive(state: DirectorState, matchupId: number): DirectorState {
+  const isInactive = state.inactive.includes(matchupId);
+  const reasonByMatchup = { ...state.reasonByMatchup };
+  if (isInactive) {
+    if (MOCK_REASONS[matchupId]) reasonByMatchup[matchupId] = MOCK_REASONS[matchupId];
+    else delete reasonByMatchup[matchupId];
+  } else {
+    reasonByMatchup[matchupId] = 'Gegner hat den Ball';
+  }
+  const inactive = isInactive ? state.inactive.filter((id) => id !== matchupId) : [...state.inactive, matchupId];
+  return withViewReason({ ...state, inactive, reasonByMatchup });
+}
+
 function applyMockCommand(state: DirectorState, command: DirectorCommand, matchupIds: number[]): DirectorState {
+  return withViewReason(mockCommand(state, command, matchupIds));
+}
+
+function mockCommand(state: DirectorState, command: DirectorCommand, matchupIds: number[]): Omit<DirectorState, 'viewReason'> {
   const step = (offset: number) => {
     const index = matchupIds.indexOf(state.matchupId ?? matchupIds[0]);
     return matchupIds[(index + offset + matchupIds.length) % matchupIds.length];
@@ -129,7 +156,7 @@ function applyMockCommand(state: DirectorState, command: DirectorCommand, matchu
  * Vorschau der Show mit Mock-Spieltag: Regie (Auto/Spotlight/Konferenz, Fokus, Weiter), jedes Insert,
  * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
  * URL-Parameter für Screenshots: `size`, `phase`, `view=conference|ticker`, `transition=stinger|wipe|sweep|fade`, `focus`, `insert`, `hold` (Sekunden
- * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`.
+ * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`).
  */
 export function ShowPreview() {
   const search = useMemo(readSearch, []);
@@ -163,14 +190,17 @@ export function ShowPreview() {
     const focus = Number(search.get('focus') ?? 1);
     const requested = search.get('view');
     const fixedView = requested === 'conference' || requested === 'ticker' ? requested : null;
-    return {
+    // `inactive=4,5`: diese Matchups gelten als "niemand kann punkten" (Konferenz klappt sie ein).
+    const inactive = (search.get('inactive') ?? '').split(',').map(Number).filter((id) => matchupIds.includes(id));
+    return withViewReason({
       mode: fixedView ?? 'auto',
       view: fixedView ?? 'spotlight',
       matchupId: focus,
-      reasonByMatchup: MOCK_REASONS,
+      reasonByMatchup: { ...MOCK_REASONS, ...Object.fromEntries(inactive.map((id, index) => [id, MOCK_INACTIVE_REASONS[index % MOCK_INACTIVE_REASONS.length]])) },
       upNext: upNextAfter(focus, matchupIds),
       pinnedUntil: null,
-    };
+      inactive,
+    });
   });
   const onDirectorCommand = useCallback(
     (command: DirectorCommand) => setDirector((previous) => applyMockCommand(previous, command, matchupIds)),
@@ -277,6 +307,20 @@ export function ShowPreview() {
           ))}
           <button type="button" onClick={() => onDirectorCommand({ type: 'next' })}>Weiter</button>
           <button type="button" onClick={() => onDirectorCommand({ type: 'togglePin' })}>Pin</button>
+        </span>
+        <span className="lsp-group">
+          <em>Inaktiv</em>
+          {matchupIds.map((matchupId, index) => (
+            <button
+              type="button"
+              key={matchupId}
+              data-inactive-toggle={matchupId}
+              aria-pressed={director.inactive.includes(matchupId)}
+              onClick={() => setDirector((previous) => toggleMockInactive(previous, matchupId))}
+            >
+              {index + 1}
+            </button>
+          ))}
         </span>
         {groups.map((group) => (
           <span className="lsp-group" key={group}>

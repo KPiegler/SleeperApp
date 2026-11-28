@@ -16,6 +16,10 @@ export interface DirectorState {
   upNext: number[];
   /** Matchup fest angepinnt bis (Echtzeit-ms), sonst null. */
   pinnedUntil: number | null;
+  /** Nur Auto: warum diese Ansicht, z.B. "1st & Goal Kelce", "Mehrere gleich spannend", "Halbzeit". */
+  viewReason: string | null;
+  /** Offene Matchups, in denen gerade niemand punkten kann (Konferenz klappt sie ein); leer, wenn das überall so ist. */
+  inactive: number[];
 }
 
 export type DirectorCommand =

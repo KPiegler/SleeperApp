@@ -16,7 +16,7 @@ function readConfig(): DirectorConfig {
   return {
     minDwellMs: getParam<number>('spotlightRotation', 'minDwellSec') * 1000,
     maxDwellMs: getParam<number>('spotlightRotation', 'maxDwellSec') * 1000,
-    conferenceEvery: getParam<number>('spotlightRotation', 'conferenceEvery'),
+    conferenceMaxGapMs: getParam<number>('spotlightRotation', 'conferenceMaxGapSec') * 1000,
     conferenceMs: getParam<number>('spotlightRotation', 'conferenceSec') * 1000,
     cutInCooldownMs: getParam<number>('spotlightRotation', 'cutInCooldownSec') * 1000,
     pinMs: PIN_MS,
@@ -82,14 +82,14 @@ export function useDirector(
     if (!baselinedRef.current || isReset) {
       baselinedRef.current = true;
       seenEventsRef.current = new Set(history.map((event) => event.id));
-      internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals: [], config: readConfig() });
+      internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals: [], config: readConfig(), stale: model.status.stale });
       publish();
       return;
     }
     const fresh = history.filter((event) => !seenEventsRef.current.has(event.id));
     for (const event of fresh) seenEventsRef.current.add(event.id);
     const signals = fresh.map((event) => eventToSignal(event, now, playerName)).filter((signal): signal is NonNullable<typeof signal> => signal !== null);
-    internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals, config: readConfig() });
+    internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals, config: readConfig(), stale: model.status.stale });
     publish();
   }, [model, history, playerName, publish]);
 
@@ -97,7 +97,7 @@ export function useDirector(
     const id = setInterval(() => {
       const current = modelRef.current;
       if (!current) return;
-      internalRef.current = tickDirector(internalRef.current, { now: Date.now(), matchups: toDirectorMatchups(current), signals: [], config: readConfig() });
+      internalRef.current = tickDirector(internalRef.current, { now: Date.now(), matchups: toDirectorMatchups(current), signals: [], config: readConfig(), stale: current.status.stale });
       publish();
     }, TICK_MS);
     return () => clearInterval(id);
