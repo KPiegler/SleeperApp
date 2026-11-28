@@ -46,6 +46,14 @@ describe('buildGameInfoByTeam', () => {
     expect(info.get('WAS')).toMatchObject({ state: 'in', label: 'Q3 4:12', redZone: '1st & Goal at KC 4' });
     expect(info.get('KC')?.redZone).toBeNull();
   });
+
+  it('records per team whether it has the ball (H6), and nothing outside a live game', () => {
+    const info = buildGameInfoByTeam(scoreboard);
+    expect(info.get('WAS')?.possession).toBe('own');
+    expect(info.get('KC')?.possession).toBe('opponent');
+    const final = { ...scoreboard, events: [{ ...scoreboard.events[0], status: { type: { state: 'post' as const } } }] };
+    expect(buildGameInfoByTeam(final).get('KC')?.possession).toBeNull();
+  });
 });
 
 describe('computeLeverage', () => {
@@ -72,10 +80,13 @@ describe('buildShowModel', () => {
     { rosterId: 2, ownerId: 'u2', teamName: 'Raiders', ownerName: 'Max', avatarUrl: null, starters: [], players: [] },
   ] as unknown as Team[];
 
-  it('flags players who just scored and builds games with league starter counts', () => {
+  function buildModel() {
     const players = {
       kelce: { first_name: 'Travis', last_name: 'Kelce', position: 'TE', team: 'KC', espn_id: '15847' },
       def: { first_name: 'Washington', last_name: 'Commanders', position: 'DEF', team: 'WAS', espn_id: null },
+      qb: { first_name: 'Jayden', last_name: 'Daniels', position: 'QB', team: 'WAS', espn_id: '4426348' },
+      kcdef: { first_name: 'Kansas City', last_name: 'Chiefs', position: 'DEF', team: 'KC', espn_id: null },
+      bench: { first_name: 'Joe', last_name: 'Burrow', position: 'QB', team: 'CIN', espn_id: '3915511' },
     } as never;
     const snapshotAt = (kelcePoints: number) => ({
       at: 0,
@@ -83,14 +94,14 @@ describe('buildShowModel', () => {
         {
           matchupId: 1,
           sides: [
-            side({ rosterId: 1, points: kelcePoints, starters: ['kelce'], playerPoints: { kelce: kelcePoints } }),
-            side({ rosterId: 2, points: 5, starters: ['def'], playerPoints: { def: 5 } }),
+            side({ rosterId: 1, points: kelcePoints, starters: ['kelce', 'kcdef', 'bench'], playerPoints: { kelce: kelcePoints } }),
+            side({ rosterId: 2, points: 5, starters: ['def', 'qb'], playerPoints: { def: 5 } }),
           ] as [SnapshotSide, SnapshotSide],
         },
       ],
-      playerStatus: { kelce: 'live' as const, def: 'live' as const },
+      playerStatus: { kelce: 'live' as const, def: 'live' as const, qb: 'live' as const, kcdef: 'live' as const, bench: 'pre' as const },
     });
-    const model = buildShowModel({
+    return buildShowModel({
       league,
       week: 14,
       teams,
@@ -107,10 +118,36 @@ describe('buildShowModel', () => {
       status: { source: 'sim', lastUpdated: 0, stale: false, now: 0 },
       showLeverage: true,
     });
+  }
+
+  it('flags players who just scored and builds games with league starter counts', () => {
+    const model = buildModel();
     const [knights, raiders] = model.matchups[0].sides;
-    expect(knights.starters[0]).toMatchObject({ justScored: true, gameClock: 'Q3 4:12', headshotUrl: expect.stringContaining('15847') });
+    expect(knights.starters[0]).toMatchObject({ justScored: true, gameClock: 'Q3 4:12' });
     expect(knights).toMatchObject({ ownerPhotoUrl: 'https://sleepercdn.com/avatars/thumbs/abc', record: '7-6' });
-    expect(raiders?.starters[0]).toMatchObject({ redZone: '1st & Goal at KC 4', headshotUrl: expect.stringContaining('wsh') });
-    expect(model.games[0]).toMatchObject({ home: { abbr: 'KC', score: 21 }, away: { abbr: 'WAS', score: 17 }, possession: 'WAS', broadcast: 'CBS', leagueStarters: 2 });
+    expect(raiders?.starters[0]).toMatchObject({ redZone: '1st & Goal at KC 4' });
+    expect(model.games[0]).toMatchObject({ home: { abbr: 'KC', score: 21 }, away: { abbr: 'WAS', score: 17 }, possession: 'WAS', broadcast: 'CBS', leagueStarters: 4 });
+  });
+
+  it('marks whether a live player can score right now: offense with the ball, defense without it (H6)', () => {
+    const [knights, raiders] = buildModel().matchups[0].sides;
+    const byId = (id: string) => [...knights.starters, ...(raiders?.starters ?? [])].find((player) => player.playerId === id);
+    expect(byId('qb')?.onField).toBe(true); // WAS hat den Ball
+    expect(byId('kcdef')?.onField).toBe(true); // KC verteidigt
+    expect(byId('kelce')?.onField).toBe(false);
+    expect(byId('def')?.onField).toBe(false);
+    expect(byId('bench')?.onField).toBeNull(); // noch nicht live
+  });
+
+  it('takes photos from the Sleeper CDN with ESPN as fallback; defenses get the Sleeper team logo (H3)', () => {
+    const [knights, raiders] = buildModel().matchups[0].sides;
+    expect(knights.starters[0]).toMatchObject({
+      headshotUrl: 'https://sleepercdn.com/content/nfl/players/thumb/kelce.jpg',
+      headshotFallbackUrl: 'https://a.espncdn.com/i/headshots/nfl/players/full/15847.png',
+    });
+    expect(raiders?.starters[0]).toMatchObject({
+      headshotUrl: 'https://sleepercdn.com/images/team_logos/nfl/was.png',
+      headshotFallbackUrl: expect.stringContaining('wsh'),
+    });
   });
 });

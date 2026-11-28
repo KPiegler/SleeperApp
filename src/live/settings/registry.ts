@@ -279,14 +279,49 @@ export const FEATURES = [
     previewScenario: 'intro',
   },
   {
+    id: 'teamPalette',
+    category: 'layout',
+    title: 'Teamfarben',
+    description: 'Farbpalette für die Fantasy-Teams: Avatare, Siegchance-Balken, Alerts und Übergänge.',
+    example: '„Klassisch“ = Indigo, Orange, Cyan …; „Stadion“ und „Retro“ als Alternativen.',
+    howToTest: 'Palette wählen, die Show übernimmt sie sofort.',
+    defaultEnabled: true,
+    params: [
+      {
+        key: 'palette',
+        label: 'Palette',
+        type: 'select',
+        default: 'classic',
+        options: [
+          { value: 'classic', label: 'Klassisch' },
+          { value: 'stadium', label: 'Stadion' },
+          { value: 'retro', label: 'Retro' },
+        ],
+      },
+    ],
+  },
+  {
     id: 'spotlightTransitions',
     category: 'motion',
     title: 'Übergänge',
-    description: 'Gleiche Elemente fliegen beim Wechsel an ihren neuen Platz: Score und Avatare von der Rail ins Spotlight, die Konferenz-Karte wächst zum Spotlight, das Spielerfoto fliegt in den Touchdown.',
-    example: 'Rail-Score 104,18 fliegt groß in den Spotlight-Kopf; Kelce-Foto fliegt aus seiner Zeile in den Touchdown-Moment.',
-    howToTest: 'Vorschau /live-show/preview: Regie-Knöpfe Fokus/Weiter/Konferenz und Touchdown drücken.',
+    description: 'TV-Übergang bei jedem Matchup- und Ansichtswechsel; gleiche Elemente (Spielerfoto → Touchdown) fliegen an ihren neuen Platz.',
+    example: '„Stinger“: zwei Tore in den Teamfarben schlagen zu, „Julian vs Lisa“, die Tore gehen auf. Bei Konferenz/Ticker steht der Ansichtsname.',
+    howToTest: 'Vorschau /live-show/preview: Matchup wechseln (1–5, ←/→) oder Ansicht (K, T, S).',
     defaultEnabled: true,
-    params: [],
+    params: [
+      {
+        key: 'style',
+        label: 'Stil',
+        type: 'select',
+        default: 'stinger',
+        options: [
+          { value: 'stinger', label: 'Stinger (Tore in Teamfarben)' },
+          { value: 'wipe', label: 'Wipe (Teamfarben-Streifen)' },
+          { value: 'sweep', label: 'Sweep (Band fegt durch)' },
+          { value: 'fade', label: 'Ruhiger Crossfade' },
+        ],
+      },
+    ],
   },
   {
     id: 'recapShow',

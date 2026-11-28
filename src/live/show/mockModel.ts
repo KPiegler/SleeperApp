@@ -298,6 +298,13 @@ function statusFor(scenario: MatchupScenario, game: ShowGame | undefined, random
   return game.state === 'pre' ? 'pre' : game.state === 'in' ? 'live' : 'done';
 }
 
+/** Wie buildShowModel: Offense mit Ball bzw. Defense ohne Ball steht auf dem Feld. */
+function mockOnField(player: PoolPlayer, status: PlayerGameStatus, game: ShowGame | undefined): boolean | null {
+  if (status !== 'live' || !game?.possession) return null;
+  const hasBall = game.possession === player.team;
+  return player.position === 'DEF' ? !hasBall : hasBall;
+}
+
 function buildStarter(
   player: PoolPlayer,
   scenario: MatchupScenario,
@@ -327,6 +334,8 @@ function buildStarter(
     statLine: statLineFor(player.position, points, random),
     gameClock,
     headshotUrl: espnHeadshotUrl(player.espnId),
+    headshotFallbackUrl: null,
+    onField: mockOnField(player, status, game),
     justScored: false,
     number: JERSEY_NUMBERS[fullName(player)] ?? null,
   };
@@ -520,12 +529,12 @@ function buildMockEvents(): LiveEvent[] {
     {
       id: 'lead-m1-3', type: 'leadChange', priority: 80, style: 'lowerThird', occurredAt: minutesAgo(1),
       matchupId: 1, rosterIds: [1, 2], headline: 'FÜHRUNGSWECHSEL', detail: 'Knights of Kassel übernehmen gegen die Bratwurst Bombers',
-      scores: [0, 0], flipCount: 3,
+      scores: [0, 0], previousScores: [0, 0], flipCount: 3,
     },
     {
       id: 'swing-m1', type: 'winProbSwing', priority: 60, style: 'cornerBug', occurredAt: minutesAgo(2),
-      matchupId: 1, rosterIds: [2, 1], headline: 'SIEGCHANCE-ACHTERBAHN', detail: 'Bratwurst Bombers: 71 % → 38 %',
-      from: 0.71, to: 0.38,
+      matchupId: 1, rosterIds: [1, 2], headline: 'SIEGCHANCE', detail: 'Knights of Kassel: 29 % → 62 %',
+      from: 0.29, to: 0.62,
     },
     {
       id: 'clinch-5', type: 'playoffRace', priority: 85, style: 'takeover', occurredAt: minutesAgo(4),
@@ -550,7 +559,7 @@ function buildMockEvents(): LiveEvent[] {
     {
       id: 'bigplay-ajbrown-41', type: 'bigPlay', priority: 35, style: 'lowerThird', occurredAt: minutesAgo(12),
       matchupId: 2, rosterIds: [3], playerId: '4047646', nflTeam: 'PHI', headline: '41-YARD-CATCH', detail: 'A.J. Brown über die Mitte, die Isar Ironmen jubeln',
-      kind: 'LONG_PLAY', playText: 'J.Hurts pass deep middle to A.Brown for 41 yards.', points: 6.1,
+      kind: 'LONG_PLAY', playText: 'J.Hurts pass deep middle to A.Brown to DAL 18 for 41 yards.', points: 6.1,
     },
     {
       id: 'ex-odunze', type: 'exPlayer', priority: 70, style: 'lowerThird', occurredAt: minutesAgo(15),
@@ -606,7 +615,11 @@ export function createMockShowModel(overrides: Partial<ShowModel> = {}): ShowMod
   // Führungswechsel-Scores aus den echten Mock-Punkten, damit Bauchbinde und Rail übereinstimmen.
   const [knights, bombers] = matchups[0].sides;
   for (const event of events) {
-    if (event.type === 'leadChange' && bombers) event.scores = [knights.points, bombers.points];
+    if (event.type === 'leadChange' && bombers) {
+      event.scores = [knights.points, bombers.points];
+      // Vor dem Kelce-TD (8,20) lagen die Knights knapp hinten.
+      event.previousScores = [knights.points - 8.2, bombers.points];
+    }
     if (event.type === 'matchupFinal') {
       const [winner, loser] = matchups[2].sides;
       if (loser) event.scores = [winner.points, loser.points];

@@ -44,7 +44,13 @@ export interface LiveEventBase {
 export type LiveEvent =
   | (LiveEventBase & { type: 'touchdown'; playText: string; points: number | null })
   | (LiveEventBase & { type: 'bigPlay'; kind: BigPlayKind; playText: string; points: number | null })
-  | (LiveEventBase & { type: 'leadChange'; scores: [number, number]; flipCount: number })
+  | (LiveEventBase & {
+      type: 'leadChange';
+      scores: [number, number];
+      /** Stand vor dem Wechsel, gleiche Reihenfolge (neuer Führender zuerst); fehlt bei älteren gespeicherten Events. */
+      previousScores?: [number, number];
+      flipCount: number;
+    })
   | (LiveEventBase & { type: 'matchupFinal'; scores: [number, number]; margin: number; mvpPlayerId: string | null })
   | (LiveEventBase & { type: 'matchupDecided'; deficit: number; remainingUpside: number })
   | (LiveEventBase & { type: 'winProbSwing'; from: number; to: number })

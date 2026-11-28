@@ -1,4 +1,4 @@
-import { matchPlayersInPlay } from '../../lib/bigPlays';
+import { escapeRegExp, playersNamedInPlay } from '../../lib/bigPlays';
 import type { RecordedGame, RecordedPlay } from './recording';
 
 export interface TimelineStep {
@@ -18,17 +18,20 @@ const LINEAR_STEPS = 24;
 const TD_WEIGHT = 6;
 const RECEPTION_WEIGHT = 0.5;
 const YARD_WEIGHT = 0.1;
+/** Werfer: Standard-Scoring 0,04 je Pass-Yard und 4 je Pass-TD - sonst überdecken die Yards die TDs. */
+const PASS_YARD_WEIGHT = 0.04;
+const PASS_TD_WEIGHT = 4;
 const MIN_PLAY_WEIGHT = 0.2;
 
-/** Grobe Gewichtung, wie viel ein Play zu den Punkten eines Spielers beigetragen hat. */
-function playWeight(play: RecordedPlay): number {
+/** Grobe Gewichtung, wie viel ein Play zu den Punkten eines Spielers beigetragen hat (`passer`: er hat geworfen). */
+function playWeight(play: RecordedPlay, passer: boolean): number {
   const yards = Math.max(0, play.statYardage ?? 0);
-  let weight = yards * YARD_WEIGHT;
+  let weight = yards * (passer ? PASS_YARD_WEIGHT : YARD_WEIGHT);
   if (/touchdown/i.test(play.typeText) || (play.scoringPlay && /\bTD\b|Touchdown|Yd (Rush|Run|pass)/i.test(play.text))) {
-    weight += TD_WEIGHT;
+    weight += passer ? PASS_TD_WEIGHT : TD_WEIGHT;
   }
   if (/field goal/i.test(play.typeText) || /field goal/i.test(play.text)) weight += 3;
-  if (play.typeText === 'Pass Reception') weight += RECEPTION_WEIGHT;
+  if (play.typeText === 'Pass Reception' && !passer) weight += RECEPTION_WEIGHT;
   return Math.max(MIN_PLAY_WEIGHT, weight);
 }
 
@@ -54,10 +57,14 @@ export function buildPlayerTimeline({
     return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }] };
   }
 
+  const self = candidates.find((candidate) => candidate.id === playerId);
+  const passerPattern = self?.firstName && self.lastName
+    ? new RegExp(`\\b${escapeRegExp(self.firstName[0])}\\.?\\s*${escapeRegExp(self.lastName)}\\s+pass\\b`, 'i')
+    : null;
   const weighted: Array<{ t: number; weight: number }> = [];
   for (const play of game.plays) {
-    const matched = matchPlayersInPlay(play.text, candidates);
-    if (matched.includes(playerId)) weighted.push({ t: play.wallclock, weight: playWeight(play) });
+    const matched = playersNamedInPlay(play.text, candidates);
+    if (matched.includes(playerId)) weighted.push({ t: play.wallclock, weight: playWeight(play, passerPattern?.test(play.text) ?? false) });
   }
 
   const steps: TimelineStep[] = [{ t: 0, points: 0 }];

@@ -9,6 +9,17 @@ describe('splitStarters', () => {
     expect(splitStarters(side).live.map((player) => player.playerId)).toEqual(lineupLive);
   });
 
+  it('splits live players into on the field and off the field (H6); unknown possession counts as on the field', () => {
+    const side = createMockShowModel().matchups[0].sides[0];
+    const { live, onField, idle } = splitStarters(side);
+    expect(idle.every((player) => player.onField === false)).toBe(true);
+    expect(onField.every((player) => player.onField !== false)).toBe(true);
+    expect([...onField, ...idle].sort((a, b) => a.playerId.localeCompare(b.playerId))).toEqual(
+      [...live].sort((a, b) => a.playerId.localeCompare(b.playerId)),
+    );
+    expect(idle.length).toBeGreaterThan(0);
+  });
+
   it('puts done before pre, each in roster-slot order', () => {
     const side = createMockShowModel().matchups[0].sides[1]!;
     const order = (status: string[]) => side.starters.filter((player) => status.includes(player.status)).map((player) => player.playerId);

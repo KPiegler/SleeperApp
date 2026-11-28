@@ -55,6 +55,35 @@ describe('buildPlayerTimeline', () => {
     expect(pointsAt(timeline, 6_000)).toBeCloseTo(17.5);
   });
 
+  it('credits passer and receiver on a touchdown pass that names both (sim week 11: Mahomes TD alert, points did not move)', () => {
+    // Echtes Play aus KC–ARI (ESPN 401873067306) plus ein Scramble, auf dem Mahomes allein genannt ist.
+    const kcGame: RecordedGame = {
+      ...game,
+      plays: [
+        play({ sequence: 1, wallclock: 2_000, text: '(Shotgun) P.Mahomes scrambles left end to KC 30 for 4 yards (A.Hooker).', statYardage: 4 }),
+        play({
+          sequence: 2,
+          wallclock: 6_000,
+          text: '(Shotgun) P.Mahomes pass short middle to T.Kelce for 8 yards, TOUCHDOWN. H.Butker extra point is GOOD, Center-J.Winchester, Holder-M.Araiza.',
+          typeText: 'Passing Touchdown',
+          statYardage: 8,
+          scoringPlay: true,
+        }),
+      ],
+    };
+    const kcCandidates = [
+      { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes' },
+      { id: 'kelce', firstName: 'Travis', lastName: 'Kelce' },
+      { id: 'butker', firstName: 'Harrison', lastName: 'Butker' },
+    ];
+    const mahomes = buildPlayerTimeline({ playerId: 'mahomes', finalPoints: 24.96, game: kcGame, candidates: kcCandidates });
+    const beforeTd = pointsAt(mahomes, 5_999);
+    expect(pointsAt(mahomes, 6_000) - beforeTd).toBeGreaterThan(beforeTd * 3);
+    const kelce = buildPlayerTimeline({ playerId: 'kelce', finalPoints: 14.8, game: kcGame, candidates: kcCandidates });
+    expect(pointsAt(kelce, 5_999)).toBe(0);
+    expect(pointsAt(kelce, 6_000)).toBeCloseTo(14.8);
+  });
+
   it('weights a touchdown far more than a short gain', () => {
     const timeline = buildPlayerTimeline({ playerId: 'cook', finalPoints: 17.5, game, candidates });
     const beforeTd = pointsAt(timeline, 5_999);

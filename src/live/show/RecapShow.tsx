@@ -63,7 +63,7 @@ function WinnersSlide({ slide }: { slide: Extract<RecapSlide, { kind: 'winners' 
 
 function BestPlayerSlide({ slide, players }: { slide: Extract<RecapSlide, { kind: 'bestPlayer' }>; players: ShowPlayersMap }) {
   const { player, side } = slide;
-  const headshotUrl = player.headshotUrl ?? espnHeadshotUrl(players[player.playerId]?.espn_id);
+  const fallbackUrl = player.headshotFallbackUrl ?? espnHeadshotUrl(players[player.playerId]?.espn_id);
   return (
     <div className="ls-recap-hero">
       <motion.div
@@ -72,7 +72,7 @@ function BestPlayerSlide({ slide, players }: { slide: Extract<RecapSlide, { kind
         animate={{ opacity: 1, clipPath: 'inset(0% 0 0 0)' }}
         transition={{ delay: 0.5, duration: 0.8, ease: EASE_OUT }}
       >
-        <Headshot url={headshotUrl} nflTeam={player.nflTeam} name={player.name} />
+        <Headshot url={player.headshotUrl ?? fallbackUrl} fallbackUrl={fallbackUrl} logo={player.position === 'DEF'} nflTeam={player.nflTeam} name={player.name} />
       </motion.div>
       <motion.div className="ls-recap-hero-text" variants={listVariants} initial="hidden" animate="show">
         <motion.span variants={itemVariants} className="ls-recap-hero-name">

@@ -107,6 +107,7 @@ function detectLeadChange(prev: SnapshotMatchup, next: SnapshotMatchup, at: numb
   const [sideA, sideB] = next.sides as [SnapshotSide, SnapshotSide];
   const leader = sideA.rosterId === after ? sideA : sideB;
   const trailer = leader === sideA ? sideB : sideA;
+  const pointsBefore = (rosterId: number) => prev.sides.find((side) => side?.rosterId === rosterId)?.points ?? 0;
   return [
     {
       id: `lead:${next.matchupId}:${flipCount}`,
@@ -119,6 +120,7 @@ function detectLeadChange(prev: SnapshotMatchup, next: SnapshotMatchup, at: numb
       headline: flipCount >= 3 ? 'PING-PONG-MATCH' : 'FÜHRUNGSWECHSEL',
       detail: `${ctx.teamName(leader.rosterId)} übernimmt: ${formatPoints(leader.points)} – ${formatPoints(trailer.points)}`,
       scores: [leader.points, trailer.points],
+      previousScores: [pointsBefore(leader.rosterId), pointsBefore(trailer.rosterId)],
       flipCount,
     },
   ];

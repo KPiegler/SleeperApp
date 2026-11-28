@@ -12,9 +12,10 @@ describe('identityHost', () => {
     expect(identityHost(2, 'conference', null)).toBe('card');
   });
 
-  it('leaves the other matchups in the rail while the spotlight runs', () => {
-    expect(identityHost(2, 'spotlight', 3)).toBe('rail');
-    expect(identityHost(2, 'spotlight', null)).toBe('rail');
+  it('lets result boxes and the ticker own nothing, so switching from there is a crossfade, not a morph (H5)', () => {
+    expect(identityHost(2, 'spotlight', 3)).toBeNull();
+    expect(identityHost(2, 'spotlight', null)).toBeNull();
+    expect(identityHost(3, 'ticker', 3)).toBeNull();
   });
 });
 

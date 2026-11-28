@@ -2,6 +2,7 @@ import type { EspnScoreboard } from '../../api/espn';
 import type { PlayerLite, SleeperLeague, SleeperUser, Team, WeekStats } from '../../api/types';
 import { leagueAvatarUrl } from '../../lib/avatar';
 import { espnHeadshotUrl, espnTeamLogoUrl } from '../../lib/espnMedia';
+import { sleeperHeadshotUrl, sleeperTeamLogoUrl } from '../../lib/sleeperMedia';
 import { formatLiveStatLine } from '../../lib/liveStatLine';
 import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { winProbability } from '../../lib/winProbability';
@@ -18,6 +19,8 @@ interface GameInfo {
   state: 'pre' | 'in' | 'post';
   label: string;
   redZone: string | null;
+  /** Wer im laufenden Spiel den Ball hat, aus Sicht dieses Teams; null = kein Live-Spiel oder unbekannt. */
+  possession: 'own' | 'opponent' | null;
 }
 
 export function formatKickoff(date: string | undefined): string | null {
@@ -45,10 +48,19 @@ export function buildGameInfoByTeam(scoreboard: EspnScoreboard | null): Map<stri
     for (const competitor of competition?.competitors ?? []) {
       const team = espnTeamToSleeperTeam(competitor.team.abbreviation);
       const hasBallInRedZone = state === 'in' && !!situation?.isRedZone && situation.possession === competitor.id;
-      info.set(team, { state, label, redZone: hasBallInRedZone ? (situation?.downDistanceText ?? 'Red Zone') : null });
+      // ESPN lässt `possession` zwischen Drives/in Pausen weg: dann unbekannt, nie geraten.
+      const possession = state === 'in' && situation?.possession ? (situation.possession === competitor.id ? 'own' : 'opponent') : null;
+      info.set(team, { state, label, redZone: hasBallInRedZone ? (situation?.downDistanceText ?? 'Red Zone') : null, possession });
     }
   }
   return info;
+}
+
+/** Offense punktet mit Ball, Defense/Special Teams ohne; null, wenn nicht live oder Ballbesitz unbekannt. */
+function onField(position: string | undefined, status: ShowPlayer['status'], game: GameInfo | undefined): boolean | null {
+  if (status !== 'live' || !game?.possession) return null;
+  const hasBall = game.possession === 'own';
+  return position === 'DEF' ? !hasBall : hasBall;
 }
 
 function shortName(player: PlayerLite | undefined, fallback: string): string {
@@ -146,7 +158,9 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
       redZone: game?.redZone ?? null,
       statLine: status === 'pre' ? null : formatLiveStatLine(player?.position, input.weekStats[id]),
       gameClock: game?.label ?? null,
-      headshotUrl: player?.position === 'DEF' ? espnTeamLogoUrl(team) : espnHeadshotUrl(player?.espn_id),
+      headshotUrl: player?.position === 'DEF' ? sleeperTeamLogoUrl(team) : sleeperHeadshotUrl(player ? id : null),
+      headshotFallbackUrl: player?.position === 'DEF' ? espnTeamLogoUrl(team) : espnHeadshotUrl(player?.espn_id),
+      onField: onField(player?.position ?? undefined, status, game),
       justScored: previousPoints.has(id) && points > (previousPoints.get(id) ?? 0) + 0.01,
       number: player?.number ?? null,
     };

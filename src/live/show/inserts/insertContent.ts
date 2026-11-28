@@ -1,4 +1,5 @@
 import type { BigPlayKind, LiveEvent, LiveEventType } from '../../events/types';
+import { sleeperHeadshotUrl } from '../../../lib/sleeperMedia';
 import { espnHeadshotUrl, espnTeamLogoUrl } from '../../../lib/espnMedia';
 import type { OwnerMedia, ShowModel, ShowSide } from '../model';
 import { fantasyAccent, formatPoints, projectorTeamColors } from '../format';
@@ -37,6 +38,8 @@ export interface InsertPerson {
   position: string | null;
   nflTeam: string | null;
   headshotUrl: string | null;
+  /** ESPN-Ersatz, falls das Sleeper-Bild nicht lädt (dieselbe Kette wie in den Spielerzeilen). */
+  headshotFallbackUrl: string | null;
 }
 
 export interface InsertFantasyTeam {
@@ -136,6 +139,7 @@ function findPerson(playerId: string | undefined, context: InsertContext): Inser
           position: starter.position,
           nflTeam: starter.nflTeam,
           headshotUrl: starter.headshotUrl ?? espnHeadshotUrl(fallbackEspnId),
+          headshotFallbackUrl: starter.headshotFallbackUrl ?? espnHeadshotUrl(fallbackEspnId),
         };
       }
     }
@@ -148,7 +152,8 @@ function findPerson(playerId: string | undefined, context: InsertContext): Inser
     number: null,
     position: player.position,
     nflTeam: player.team,
-    headshotUrl: espnHeadshotUrl(player.espn_id),
+    headshotUrl: sleeperHeadshotUrl(playerId),
+    headshotFallbackUrl: espnHeadshotUrl(player.espn_id),
   };
 }
 

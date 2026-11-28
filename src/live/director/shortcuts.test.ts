@@ -6,6 +6,7 @@ describe('show shortcuts', () => {
     expect(actionForKey('a')).toEqual({ type: 'director', command: { type: 'setMode', mode: 'auto' } });
     expect(actionForKey('S')).toEqual({ type: 'director', command: { type: 'setMode', mode: 'spotlight' } });
     expect(actionForKey('k')).toEqual({ type: 'director', command: { type: 'setMode', mode: 'conference' } });
+    expect(actionForKey('t')).toEqual({ type: 'director', command: { type: 'setMode', mode: 'ticker' } });
     expect(actionForKey('ArrowRight')).toEqual({ type: 'director', command: { type: 'next' } });
     expect(actionForKey('3')).toEqual({ type: 'director', command: { type: 'focusIndex', index: 2 } });
     expect(actionForKey('p')).toEqual({ type: 'director', command: { type: 'togglePin' } });

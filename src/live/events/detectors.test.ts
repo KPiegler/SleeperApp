@@ -66,6 +66,8 @@ describe('lead change', () => {
     const first = leadChanges(detectSnapshotEvents(snapshot(0, { points: 10 }, { points: 5 }), snapshot(1, { points: 10 }, { points: 12 }), ctx, state));
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({ type: 'leadChange', rosterIds: [2, 1], flipCount: 1 });
+    // Vorher-Stand (Führender zuerst), damit das Insert das Überholen vom echten Stand aus zeigt.
+    expect(first[0]).toMatchObject({ scores: [12, 10], previousScores: [5, 10] });
     const second = leadChanges(detectSnapshotEvents(snapshot(1, { points: 10 }, { points: 12 }), snapshot(2, { points: 15 }, { points: 12 }), ctx, state));
     expect(second[0]).toMatchObject({ type: 'leadChange', rosterIds: [1, 2], flipCount: 2 });
   });

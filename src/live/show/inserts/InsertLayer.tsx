@@ -3,12 +3,17 @@ import { AnimatePresence } from 'motion/react';
 import type { LiveEvent } from '../../events/types';
 import { describeInsert, type InsertContext } from './insertContent';
 import { PanelInsert } from './PanelInsert';
+import { SceneInsert } from './SceneInsert';
+import { describeScene, isSceneEvent } from './sceneContent';
 import { TakeoverInsert } from './TakeoverInsert';
 
 const DEFAULT_INSERT_SECONDS = { takeover: 7, lowerThird: 6, cornerBug: 5.5 } as const;
+/** Vollbild-Szenen brauchen Aufbau (1,6 s), Kernmoment (~1,2 s) und Stehzeit zum Lesen. */
+const SCENE_SECONDS = 7.5;
 
 export function insertDurationSec(event: LiveEvent, touchdownSec: number): number {
   if (event.type === 'touchdown') return touchdownSec;
+  if (isSceneEvent(event)) return SCENE_SECONDS;
   return DEFAULT_INSERT_SECONDS[event.style];
 }
 
@@ -45,7 +50,7 @@ export function useInsertVisibility(event: LiveEvent | null, onInsertDone: () =>
   return { visible, durationSec, handleExitComplete };
 }
 
-/** Takeover = Vollbild-Moment; alles andere = großes Panel-Insert (mindestens ein Drittel der Höhe). */
+/** Szene (5 Alerts) bzw. Takeover = Vollbild-Moment; alles andere = großes Panel-Insert. */
 export function InsertLayer({
   visible,
   durationSec,
@@ -64,11 +69,22 @@ export function InsertLayer({
   finalMatchupId: number | null;
 }) {
   const content = useMemo(() => (visible ? describeInsert(visible, context) : null), [visible, context]);
+  // Swing, Führungswechsel, Vorentscheidung, Playoff, Big Play: Vollbild-Szene (Owner 2026-11-27, sketch-v15).
+  const scene = useMemo(() => {
+    if (!visible || !isSceneEvent(visible)) return null;
+    try {
+      return describeScene(visible, context);
+    } catch {
+      // Unvollständige Daten (z.B. Matchup nicht im Modell): klassisches Panel statt nichts.
+      return null;
+    }
+  }, [visible, context]);
 
   return (
     <div className="ls-insert-layer">
       <AnimatePresence onExitComplete={onExitComplete}>
-        {visible && content && visible.style === 'takeover' && (
+        {visible && scene && <SceneInsert key={visible.id} scene={scene} />}
+        {visible && !scene && content && visible.style === 'takeover' && (
           <TakeoverInsert
             key={visible.id}
             content={content}
@@ -76,7 +92,7 @@ export function InsertLayer({
             sharedScoresMatchupId={finalMatchupId}
           />
         )}
-        {visible && content && visible.style !== 'takeover' && (
+        {visible && !scene && content && visible.style !== 'takeover' && (
           <PanelInsert key={visible.id} event={visible} content={content} durationSec={durationSec} />
         )}
       </AnimatePresence>

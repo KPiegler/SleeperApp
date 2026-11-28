@@ -126,7 +126,12 @@ function Media({ content }: { content: InsertContent }) {
   if (content.person && !isLeadChange) {
     return (
       <span className="ls-pi-media">
-        <Headshot className="ls-pi-photo" url={content.person.headshotUrl} nflTeam={content.person.nflTeam} name={content.person.name} />
+        <Headshot
+          className="ls-pi-photo"
+          url={content.person.headshotUrl}
+          fallbackUrl={content.person.headshotFallbackUrl}
+          logo={content.person.position === 'DEF'}
+          nflTeam={content.person.nflTeam} name={content.person.name} />
         {content.nflTeam && <NflLogo className="ls-pi-logo" abbr={content.nflTeam} />}
       </span>
     );

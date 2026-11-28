@@ -45,19 +45,20 @@ const INSERT_BUTTONS: Array<{ id: string; label: string; group: 'Vollbild' | 'Pa
 /** Vorschau: Inserts nur auf Knopfdruck, die große Tabelle ohne Abstand, damit jeder Klick etwas zeigt. */
 const PREVIEW_PARAMS: Record<string, Record<string, unknown>> = { playoffRace: { tableCooldownSec: 0 } };
 
-function useMockFeatures(overrides: Record<string, boolean>, touchdownHoldSec: number | null): ShowFeatures {
+function useMockFeatures(overrides: Record<string, boolean>, touchdownHoldSec: number | null, transitionStyle: string | null): ShowFeatures {
   return useMemo(
     () => ({
       isEnabled: (id: string) => overrides[id] ?? FEATURES.find((feature) => feature.id === id)?.defaultEnabled ?? false,
       getParam: <T,>(id: string, key: string): T => {
         if (touchdownHoldSec != null && id === 'touchdown' && key === 'durationSec') return touchdownHoldSec as T;
+        if (transitionStyle != null && id === 'spotlightTransitions' && key === 'style') return transitionStyle as T;
         if (PREVIEW_PARAMS[id]?.[key] !== undefined) return PREVIEW_PARAMS[id][key] as T;
         const feature = FEATURES.find((candidate) => candidate.id === id);
         const params: ReadonlyArray<{ key: string; default: unknown }> = feature?.params ?? [];
         return params.find((param) => param.key === key)?.default as T;
       },
     }),
-    [overrides, touchdownHoldSec],
+    [overrides, touchdownHoldSec, transitionStyle],
   );
 }
 
@@ -106,19 +107,20 @@ function applyMockCommand(state: DirectorState, command: DirectorCommand, matchu
   };
   switch (command.type) {
     case 'setMode':
-      return { ...state, mode: command.mode, view: command.mode === 'conference' ? 'conference' : 'spotlight' };
+      return { ...state, mode: command.mode, view: command.mode === 'conference' || command.mode === 'ticker' ? command.mode : 'spotlight' };
     case 'focus':
-      return { ...state, view: 'spotlight', matchupId: command.matchupId, upNext: upNextAfter(command.matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
+      return { ...state, mode: state.mode === 'auto' ? 'auto' : 'spotlight', view: 'spotlight', matchupId: command.matchupId, upNext: upNextAfter(command.matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
     case 'focusIndex': {
       const matchupId = matchupIds[command.index] ?? state.matchupId;
-      return matchupId == null ? state : { ...state, view: 'spotlight', matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
+      return matchupId == null ? state : { ...state, mode: state.mode === 'auto' ? 'auto' : 'spotlight', view: 'spotlight', matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: Date.now() + PIN_MS };
     }
     case 'next':
     case 'previous': {
       const matchupId = step(command.type === 'next' ? 1 : -1);
-      return { ...state, matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: null };
+      return { ...state, mode: state.mode === 'auto' ? 'auto' : 'spotlight', view: 'spotlight', matchupId, upNext: upNextAfter(matchupId, matchupIds), pinnedUntil: null };
     }
     case 'togglePin':
+      if (state.mode === 'conference' || state.mode === 'ticker') return state;
       return { ...state, pinnedUntil: state.pinnedUntil == null ? Date.now() + PIN_MS : null };
   }
 }
@@ -126,7 +128,7 @@ function applyMockCommand(state: DirectorState, command: DirectorCommand, matchu
 /**
  * Vorschau der Show mit Mock-Spieltag: Regie (Auto/Spotlight/Konferenz, Fokus, Weiter), jedes Insert,
  * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
- * URL-Parameter für Screenshots: `size`, `phase`, `view=conference`, `focus`, `insert`, `hold` (Sekunden
+ * URL-Parameter für Screenshots: `size`, `phase`, `view=conference|ticker`, `transition=stinger|wipe|sweep|fade`, `focus`, `insert`, `hold` (Sekunden
  * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`.
  */
 export function ShowPreview() {
@@ -147,7 +149,7 @@ export function ShowPreview() {
     return event ? freshEvent(event) : null;
   });
   const holdParam = search.get('hold');
-  const features = useMockFeatures(overrides, holdParam ? Number(holdParam) : null);
+  const features = useMockFeatures(overrides, holdParam ? Number(holdParam) : null, search.get('transition'));
   const players = useMemo(buildMockPlayers, []);
   const baseModel = useMemo(() => createMockShowModel(), []);
   const model = useMemo(() => {
@@ -159,10 +161,11 @@ export function ShowPreview() {
 
   const [director, setDirector] = useState<DirectorState>(() => {
     const focus = Number(search.get('focus') ?? 1);
-    const conference = search.get('view') === 'conference';
+    const requested = search.get('view');
+    const fixedView = requested === 'conference' || requested === 'ticker' ? requested : null;
     return {
-      mode: conference ? 'conference' : 'auto',
-      view: conference ? 'conference' : 'spotlight',
+      mode: fixedView ?? 'auto',
+      view: fixedView ?? 'spotlight',
       matchupId: focus,
       reasonByMatchup: MOCK_REASONS,
       upNext: upNextAfter(focus, matchupIds),
@@ -247,6 +250,7 @@ export function ShowPreview() {
     ['auto', 'Auto'],
     ['spotlight', 'Spotlight'],
     ['conference', 'Konferenz'],
+    ['ticker', 'Ticker'],
   ];
 
   return (

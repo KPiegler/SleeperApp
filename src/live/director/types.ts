@@ -1,7 +1,8 @@
 /** Wer bestimmt, was auf dem Screen läuft: die Regie (auto) oder fest eine Ansicht. */
-export type ShowMode = 'auto' | 'spotlight' | 'conference';
+export type ShowMode = 'auto' | 'spotlight' | 'conference' | 'ticker';
 
-export type DirectorView = 'spotlight' | 'conference';
+/** Ticker: alle Spieler aller Matchups in Spalten (feste Ansicht, nie von der Auto-Regie gewählt). */
+export type DirectorView = 'spotlight' | 'conference' | 'ticker';
 
 export interface DirectorState {
   mode: ShowMode;

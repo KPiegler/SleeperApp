@@ -34,9 +34,11 @@ export function TeamAvatar({
   );
 }
 
-/** Spielerfoto; fällt auf das NFL-Logo und zuletzt auf Initialen zurück (Defense, Kicker ohne ESPN-ID). */
+/** Spielerfoto; fällt auf das Ersatzbild (ESPN), dann das NFL-Logo und zuletzt auf Initialen zurück. */
 export function Headshot({
   url,
+  fallbackUrl = null,
+  logo = false,
   nflTeam,
   name,
   className,
@@ -44,6 +46,9 @@ export function Headshot({
   layoutTransition = IDENTITY_TRANSITION,
 }: {
   url: string | null;
+  fallbackUrl?: string | null;
+  /** Bild ist ein Teamlogo (Defense): eingepasst statt als Foto beschnitten. */
+  logo?: boolean;
   nflTeam: string | null;
   name: string;
   className?: string;
@@ -52,8 +57,8 @@ export function Headshot({
 }) {
   const [failed, setFailed] = useState<Set<string>>(() => new Set());
   const logoUrl = espnTeamLogoUrl(nflTeam);
-  const source = [url, logoUrl].find((candidate): candidate is string => candidate != null && !failed.has(candidate));
-  const isLogo = source != null && source === logoUrl;
+  const source = [url, fallbackUrl, logoUrl].find((candidate): candidate is string => candidate != null && !failed.has(candidate));
+  const isLogo = source != null && (logo || source === logoUrl);
   return (
     <motion.span
       className={`ls-headshot ${isLogo ? 'ls-headshot-logo' : ''} ${className ?? ''}`}

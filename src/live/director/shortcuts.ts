@@ -14,6 +14,7 @@ export const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['A'], label: 'Auto: Konferenz-Regie wählt das Spotlight' },
   { keys: ['S'], label: 'Spotlight fest (kein automatischer Wechsel)' },
   { keys: ['K'], label: 'Konferenz: alle Matchups' },
+  { keys: ['T'], label: 'Ticker: alle Spieler aller Matchups' },
   { keys: ['←', '→'], label: 'Vorheriges / nächstes Matchup' },
   { keys: ['1', '–', '5'], label: 'Matchup direkt wählen' },
   { keys: ['P'], label: 'Matchup 5 Minuten anpinnen / lösen' },
@@ -34,6 +35,8 @@ export function actionForKey(key: string): ShowAction | null {
       return { type: 'director', command: { type: 'setMode', mode: 'spotlight' } };
     case 'k':
       return { type: 'director', command: { type: 'setMode', mode: 'conference' } };
+    case 't':
+      return { type: 'director', command: { type: 'setMode', mode: 'ticker' } };
     case 'ArrowRight':
       return { type: 'director', command: { type: 'next' } };
     case 'ArrowLeft':
