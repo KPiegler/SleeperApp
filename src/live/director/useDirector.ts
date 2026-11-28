@@ -5,7 +5,7 @@ import { getParam, isEnabled, useFeature } from '../settings/store';
 import type { ShowModel } from '../show/model';
 import { applyCommand, createDirector, tickDirector, toDirectorState } from './director';
 import type { DirectorConfig, DirectorInternal } from './director';
-import { eventToSignal, toDirectorMatchups } from './signals';
+import { MomentSignals, toDirectorMatchups } from './signals';
 import type { DirectorCommand, DirectorState, ShowMode } from './types';
 
 const TICK_MS = 1_000;
@@ -73,6 +73,7 @@ export function useDirector(
   // Beim ersten Durchlauf und nach einem Reset (History schrumpft) ist die vorhandene History die
   // Basislinie: nach Reload/Zeitsprung sollen alte Ereignisse keine Hitze und keine Zwischenschaltung auslösen.
   const baselinedRef = useRef(false);
+  const momentSignalsRef = useRef(new MomentSignals());
   const previousHistoryLengthRef = useRef(0);
   useEffect(() => {
     if (!model) return;
@@ -82,13 +83,16 @@ export function useDirector(
     if (!baselinedRef.current || isReset) {
       baselinedRef.current = true;
       seenEventsRef.current = new Set(history.map((event) => event.id));
+      momentSignalsRef.current.reset();
       internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals: [], config: readConfig(), stale: model.status.stale });
       publish();
       return;
     }
     const fresh = history.filter((event) => !seenEventsRef.current.has(event.id));
     for (const event of fresh) seenEventsRef.current.add(event.id);
-    const signals = fresh.map((event) => eventToSignal(event, now, playerName)).filter((signal): signal is NonNullable<typeof signal> => signal !== null);
+    // Ein Signal je Moment (smarte Alerts); Fenster wie die Warteschlange ohne Echtzeit-Daten (großzügiger).
+    const windowMs = isEnabled('smartAlerts') ? getParam<number>('smartAlerts', 'windowFallbackSec') * 1000 : 0;
+    const signals = momentSignalsRef.current.take(fresh, now, playerName, windowMs);
     internalRef.current = tickDirector(internalRef.current, { now, matchups: toDirectorMatchups(model), signals, config: readConfig(), stale: model.status.stale });
     publish();
   }, [model, history, playerName, publish]);

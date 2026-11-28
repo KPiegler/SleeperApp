@@ -1,11 +1,12 @@
 import type { CSSProperties } from 'react';
-import { motion, stagger, useReducedMotionConfig, type Variants } from 'motion/react';
+import { motion, stagger, usePresenceData, useReducedMotionConfig, type Variants } from 'motion/react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { readableTextOn } from '../format';
 import { ShowIcon } from '../icons';
 import { IDENTITY_EASE, layoutIds } from '../identity';
 import { Headshot, NflLogo, TeamAvatar } from '../media';
 import type { InsertContent, InsertFantasyTeam } from './insertContent';
+import { insertExit, type InsertExit } from './insertMotion';
 
 const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
 const EASE_SLAM: [number, number, number, number] = [0.22, 1, 0.36, 1];
@@ -120,6 +121,8 @@ export function TakeoverInsert({
   sharedScoresMatchupId: number | null;
 }) {
   const reduce = useReducedMotionConfig() ?? false;
+  // Übergang zum nächsten Moment: unter Abdeckung sofort weg, beim Tausch gleicher Art nach oben raus, sonst Wisch.
+  const exitKind = insertExit(usePresenceData() as InsertExit | undefined);
   const isFinal = content.type === 'matchupFinal';
   const heroIsPerson = content.person != null && !isFinal;
   const style = {
@@ -136,9 +139,13 @@ export function TakeoverInsert({
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={
-        reduce
-          ? { opacity: 0, transition: { duration: 0.35 } }
-          : { clipPath: ['inset(0 0 0 0%)', 'inset(0 0 0 100%)'], transition: { duration: 0.5, ease: EASE_IN } }
+        exitKind === 'cover'
+          ? { opacity: 0, transition: { duration: 0, delay: 0.38 } }
+          : reduce
+            ? { opacity: 0, transition: { duration: 0.35 } }
+            : exitKind === 'swap'
+              ? { opacity: 0, transform: 'translateY(-6%)', transition: { duration: 0.26, ease: EASE_IN } }
+              : { clipPath: ['inset(0 0 0 0%)', 'inset(0 0 0 100%)'], transition: { duration: 0.5, ease: EASE_IN } }
       }
     >
       <motion.div className="ls-to-dim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.25 }} />

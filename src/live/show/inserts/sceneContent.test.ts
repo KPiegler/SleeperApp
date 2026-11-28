@@ -60,13 +60,33 @@ describe('describeScene', () => {
   });
 
   it('builds the playoff window around the cut line with the team moving from its old seed', () => {
-    const scene = describeScene(mockEvent('playoffRace', 'playoff-in-4'), context());
+    const event = mockEvent('playoffRace', 'playoff-in-4');
+    const scene = describeScene(event, context());
     if (scene.kind !== 'playoff') throw new Error(scene.kind);
-    expect(scene.seedTo).toBe(6);
-    expect(scene.rows.map((row) => row.seedAfter)).toEqual(expect.arrayContaining([scene.seedTo]));
+    const hero = scene.movers.find((mover) => mover.team.rosterId === event.rosterIds[0]);
+    expect(hero).toMatchObject({ seedTo: 6, direction: 'up' });
+    expect(scene.rows.map((row) => row.seedAfter)).toEqual(expect.arrayContaining([6]));
     expect(scene.rows.length).toBeGreaterThanOrEqual(5);
-    expect(scene.rows.length).toBeLessThanOrEqual(7);
+    expect(scene.rows.length).toBeLessThanOrEqual(8);
     expect(scene.cutAfterSeed).toBe(6);
+  });
+
+  it('one table for all seat changes of a moment: every mover, rows from the old to the new order', () => {
+    const model = createMockShowModel();
+    const order = [...model.standings].sort((first, second) => first.seed - second.seed).map((row) => row.rosterId);
+    // Plätze 6 und 7 tauschen: einer rein, einer raus.
+    const previousOrder = [...order];
+    [previousOrder[5], previousOrder[6]] = [previousOrder[6], previousOrder[5]];
+    const reorder = { ...mockEvent('playoffRace', 'playoff-in-4'), id: 'table:1', change: 'reorder', previousOrder, nextOrder: order, rosterIds: [order[5]] } as LiveEventOf<'playoffRace'>;
+    const scene = describeScene(reorder, { ...context(), model }, [reorder]);
+    if (scene.kind !== 'playoff') throw new Error(scene.kind);
+    expect(scene.word).toBe('Neue Playoff-Plätze');
+    expect(scene.movers.map((mover) => [mover.team.rosterId, mover.direction, mover.label])).toEqual([
+      [order[5], 'up', 'rein'],
+      [order[6], 'down', 'raus'],
+    ]);
+    const climber = scene.rows.find((row) => row.rosterId === order[5]);
+    expect(climber).toMatchObject({ seedBefore: 7, seedAfter: 6 });
   });
 
   it('gives a big play its player, fantasy team and run when the text places it', () => {

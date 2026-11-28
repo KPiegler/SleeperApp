@@ -42,7 +42,15 @@ export interface LiveEventBase {
 }
 
 export type LiveEvent =
-  | (LiveEventBase & { type: 'touchdown'; playText: string; points: number | null })
+  | (LiveEventBase & {
+      type: 'touchdown';
+      playText: string;
+      points: number | null;
+      /** Alle beteiligten Starter (Passer + Fänger); fehlt bei älteren gespeicherten Events. */
+      involvedPlayerIds?: string[];
+      /** stat = Sleeper-Socket (TD-Zähler +1, sofort), play = ESPN-Play-by-play (mit Spielzug-Text). Fehlt = play. */
+      source?: 'stat' | 'play';
+    })
   | (LiveEventBase & { type: 'bigPlay'; kind: BigPlayKind; playText: string; points: number | null })
   | (LiveEventBase & {
       type: 'leadChange';
@@ -59,6 +67,14 @@ export type LiveEvent =
   | (LiveEventBase & { type: 'benchShame'; benchPoints: number; starterId: string; starterPoints: number })
   | (LiveEventBase & { type: 'exPlayer'; formerRosterId: number; how: 'dropped' | 'traded'; week: number; points: number | null })
   | (LiveEventBase & { type: 'seasonRecord'; record: 'teamHigh' | 'playerHigh'; value: number; previous: number })
-  | (LiveEventBase & { type: 'playoffRace'; change: 'in' | 'out' | 'clinched' | 'eliminated'; seed: number | null });
+  | (LiveEventBase & {
+      type: 'playoffRace';
+      /** reorder = Tabelle stellt sich um (ohne Playoff-Status-Wechsel nach Haltezeit). */
+      change: 'in' | 'out' | 'clinched' | 'eliminated' | 'reorder';
+      seed: number | null;
+      /** rosterIds vorher/nachher (Platz 1 zuerst); gesetzt bei reorder. */
+      previousOrder?: number[];
+      nextOrder?: number[];
+    });
 
 export type LiveEventOf<T extends LiveEventType> = Extract<LiveEvent, { type: T }>;

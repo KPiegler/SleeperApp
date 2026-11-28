@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventToSignal, toDirectorMatchups } from './signals';
+import { eventToSignal, MomentSignals, toDirectorMatchups } from './signals';
 import type { LiveEvent } from '../events/types';
 import type { ShowModel } from '../show/model';
 
@@ -19,6 +19,35 @@ describe('eventToSignal', () => {
     expect(eventToSignal({ ...milestone, matchupId: null } as LiveEvent, 0, name)).toBeNull();
     const final = { ...base, id: 'f', type: 'matchupFinal', matchupId: 2, scores: [1, 0], margin: 1, mvpPlayerId: null } as LiveEvent;
     expect(eventToSignal(final, 0, name)).toBeNull();
+  });
+});
+
+describe('MomentSignals (smart alerts: one signal per moment)', () => {
+  const name = (id: string) => id;
+  const td = { ...base, id: 'td', type: 'touchdown', matchupId: 3, playerId: 'kelce', playText: '', points: 8 } as LiveEvent;
+  const lead = { ...base, id: 'lead', type: 'leadChange', matchupId: 3, scores: [1, 0], flipCount: 1 } as LiveEvent;
+
+  it('a touchdown and its lead change heat the matchup once, at the touchdown weight', () => {
+    const signals = new MomentSignals();
+    const first = signals.take([td], 0, name, 10_000);
+    const second = signals.take([lead], 2_000, name, 10_000);
+    expect([...first, ...second].reduce((sum, signal) => sum + signal.weight, 0)).toBe(40);
+  });
+
+  it('a stronger event later in the moment only adds the difference', () => {
+    const signals = new MomentSignals();
+    signals.take([lead], 0, name, 10_000);
+    const upgrade = signals.take([td], 3_000, name, 10_000);
+    expect(upgrade).toEqual([expect.objectContaining({ matchupId: 3, weight: 10, label: 'Touchdown kelce' })]);
+  });
+
+  it('after the window a new moment signals in full; window 0 = every event (smart alerts off)', () => {
+    const signals = new MomentSignals();
+    signals.take([td], 0, name, 10_000);
+    expect(signals.take([lead], 20_000, name, 10_000)[0].weight).toBe(30);
+    const plain = new MomentSignals();
+    plain.take([td], 0, name, 0);
+    expect(plain.take([lead], 0, name, 0)[0].weight).toBe(30);
   });
 });
 

@@ -41,11 +41,20 @@ export interface PlayoffSceneRow {
   seedAfter: number;
 }
 
+export interface PlayoffMover {
+  team: InsertFantasyTeam;
+  direction: 'up' | 'down';
+  /** rein/raus = über die Playoff-Linie, sicher = Playoffs gesichert, sonst klettert/fällt. */
+  label: 'rein' | 'raus' | 'sicher' | 'vorbei' | 'klettert' | 'fällt';
+  seedFrom: number;
+  seedTo: number;
+}
+
 export type SceneContent =
   | { kind: 'swing'; gainer: InsertFantasyTeam; other: InsertFantasyTeam; from: number; to: number; cause: SceneCause | null }
   | { kind: 'lead'; leader: InsertFantasyTeam; trailer: InsertFantasyTeam; from: [number, number]; to: [number, number]; flipCount: number; cause: SceneCause | null }
   | { kind: 'decided'; leader: InsertFantasyTeam; trailer: InsertFantasyTeam; best: number; winProbability: number | null }
-  | { kind: 'playoff'; team: InsertFantasyTeam; change: LiveEventOf<'playoffRace'>['change']; seedFrom: number; seedTo: number; rows: PlayoffSceneRow[]; cutAfterSeed: number }
+  | { kind: 'playoff'; team: InsertFantasyTeam; word: string; kicker: string; movers: PlayoffMover[]; rows: PlayoffSceneRow[]; cutAfterSeed: number }
   | { kind: 'bigPlay'; playKind: BigPlayKind; person: InsertPerson | null; team: InsertFantasyTeam | null; points: number | null; nflTeam: string | null; teamColors: [string, string]; run: SceneRun | null };
 
 /** Wie lange ein Ereignis vor dem Alert als dessen Ursache gilt. */
@@ -104,23 +113,80 @@ function sideOf(context: InsertContext, rosterId: number): ShowSide | null {
   return null;
 }
 
-/** Fünf bis sieben Plätze um die Playoff-Linie, alter und neuer Platz des Teams immer dabei. */
-function playoffRows(standings: ShowStandingRow[], rosterId: number, seedFrom: number, seedTo: number, cut: number): PlayoffSceneRow[] {
-  const low = Math.max(1, Math.min(cut - 2, seedFrom, seedTo));
-  const high = Math.min(standings.length, Math.max(cut + 2, seedFrom, seedTo), low + 6);
-  return [...standings]
-    .sort((first, second) => first.seed - second.seed)
-    .filter((row) => row.seed >= low && row.seed <= high)
-    .map((row) => {
-      let seedBefore = row.seed;
-      if (row.rosterId === rosterId) seedBefore = seedFrom;
-      else if (seedFrom > seedTo && row.seed > seedTo && row.seed <= seedFrom) seedBefore = row.seed - 1;
-      else if (seedFrom < seedTo && row.seed < seedTo && row.seed >= seedFrom) seedBefore = row.seed + 1;
-      return { rosterId: row.rosterId, teamName: row.teamName, avatarUrl: row.avatarUrl, accent: fantasyAccent(row.rosterId), record: record(row), seedBefore, seedAfter: row.seed };
-    });
+const MAX_MOVERS = 3;
+const MAX_ROWS = 8;
+
+function teamOfRow(row: ShowStandingRow, context: InsertContext): InsertFantasyTeam {
+  const side = sideOf(context, row.rosterId);
+  return {
+    rosterId: row.rosterId,
+    teamName: row.teamName,
+    ownerName: side?.ownerName ?? row.teamName,
+    imageUrl: row.avatarUrl,
+    accent: fantasyAccent(row.rosterId),
+    points: side?.points ?? 0,
+  };
 }
 
-export function describeScene(event: SceneEvent, context: InsertContext): SceneContent {
+/**
+ * Ein Tabellen-Moment für alle Playoff-Wechsel eines Moments (Owner 2026-11-28, Entscheidung 1.2):
+ * vorher = älteste Tabellen-Umstellung des Moments, sonst Stand vor dem Spieltag; nachher = Live-Tabelle.
+ */
+function playoffScene(members: LiveEventOf<'playoffRace'>[], context: InsertContext): Extract<SceneContent, { kind: 'playoff' }> {
+  const standings = [...context.model.standings].sort((first, second) => first.seed - second.seed);
+  const cut = context.model.playoffTeams;
+  const reorder = members.find((member) => member.previousOrder?.length === standings.length);
+  const seedBefore = new Map<number, number>(
+    reorder?.previousOrder ? reorder.previousOrder.map((rosterId, index) => [rosterId, index + 1]) : standings.map((row) => [row.rosterId, row.seed + row.seedDelta]),
+  );
+  const before = (row: ShowStandingRow) => seedBefore.get(row.rosterId) ?? row.seed;
+  const statusOf = new Map(members.filter((member) => member.change !== 'reorder').map((member) => [member.rosterIds[0], member.change]));
+
+  const moved = standings.filter((row) => before(row) !== row.seed || statusOf.has(row.rosterId));
+  const crossed = (row: ShowStandingRow) => (before(row) <= cut) !== (row.seed <= cut);
+  const movers: PlayoffMover[] = [...moved]
+    .sort((first, second) => Number(statusOf.has(second.rosterId)) - Number(statusOf.has(first.rosterId)) || Number(crossed(second)) - Number(crossed(first)) || Math.abs(before(second) - second.seed) - Math.abs(before(first) - first.seed))
+    .slice(0, MAX_MOVERS)
+    .map((row) => {
+      const status = statusOf.get(row.rosterId);
+      const direction: PlayoffMover['direction'] = status === 'out' || status === 'eliminated' || (!status && row.seed > before(row)) ? 'down' : 'up';
+      const label: PlayoffMover['label'] =
+        status === 'clinched' ? 'sicher' : status === 'eliminated' ? 'vorbei' : status === 'in' || (crossed(row) && direction === 'up') ? 'rein' : status === 'out' || crossed(row) ? 'raus' : direction === 'up' ? 'klettert' : 'fällt';
+      return { team: teamOfRow(row, context), direction, label, seedFrom: before(row), seedTo: row.seed };
+    })
+    // Aufsteiger zuerst: so liest es sich wie die Tabelle.
+    .sort((first, second) => (first.direction === second.direction ? 0 : first.direction === 'up' ? -1 : 1));
+
+  const seats = movers.flatMap((mover) => [mover.seedFrom, mover.seedTo]);
+  let low = Math.max(1, Math.min(cut - 2, ...seats));
+  let high = Math.min(standings.length, Math.max(cut + 2, ...seats));
+  if (high - low + 1 > MAX_ROWS) {
+    low = Math.max(1, cut - Math.floor(MAX_ROWS / 2) + 1);
+    high = Math.min(standings.length, low + MAX_ROWS - 1);
+  }
+  const rows = standings
+    .filter((row) => (row.seed >= low && row.seed <= high) || (before(row) >= low && before(row) <= high))
+    .map((row) => ({ rosterId: row.rosterId, teamName: row.teamName, avatarUrl: row.avatarUrl, accent: fantasyAccent(row.rosterId), record: record(row), seedBefore: before(row), seedAfter: row.seed }));
+
+  const labels = new Set(movers.map((mover) => mover.label));
+  const word = labels.has('sicher')
+    ? 'Playoffs sicher'
+    : labels.has('vorbei') && movers.length === 1
+      ? 'Playoffs vorbei'
+      : labels.has('rein') && labels.has('raus')
+        ? 'Neue Playoff-Plätze'
+        : labels.has('rein')
+          ? 'Rein in die Playoffs'
+          : labels.has('raus')
+            ? 'Raus aus den Playoffs'
+            : 'Tabelle in Bewegung';
+  const hero = movers[0]?.team ?? teamOfRow(standings[0], context);
+  const kicker = movers.length === 1 ? `${hero.ownerName} · ${hero.teamName}` : `Playoff-Rennen · ${movers.length} Wechsel`;
+  return { kind: 'playoff', team: hero, word, kicker, movers, rows, cutAfterSeed: cut };
+}
+
+/** members: alle Ereignisse des Moments (Playoff-Szene zeigt jeden Wechsel); fehlt = nur das Ereignis selbst. */
+export function describeScene(event: SceneEvent, context: InsertContext, members: LiveEvent[] = [event]): SceneContent {
   const content = describeInsert(event, context);
   const main = content.fantasy;
   const other = content.opponent;
@@ -142,21 +208,11 @@ export function describeScene(event: SceneEvent, context: InsertContext): SceneC
     case 'matchupDecided':
       if (!main || !other) throw new Error('Vorentscheidung ohne beide Teams');
       return { kind: 'decided', leader: main, trailer: other, best: other.points + event.remainingUpside, winProbability: sideOf(context, main.rosterId)?.winProbability ?? null };
-    case 'playoffRace': {
-      if (!main) throw new Error('Playoff-Alert ohne Team');
-      const row = context.model.standings.find((standing) => standing.rosterId === main.rosterId);
-      const seedTo = event.seed ?? row?.seed ?? 0;
-      const seedFrom = row ? seedTo + row.seedDelta : seedTo;
-      return {
-        kind: 'playoff',
-        team: main,
-        change: event.change,
-        seedFrom,
-        seedTo,
-        rows: playoffRows(context.model.standings, main.rosterId, seedFrom, seedTo, context.model.playoffTeams),
-        cutAfterSeed: context.model.playoffTeams,
-      };
-    }
+    case 'playoffRace':
+      return playoffScene(
+        members.filter((member): member is LiveEventOf<'playoffRace'> => member.type === 'playoffRace'),
+        context,
+      );
     case 'bigPlay': {
       const colors = content.nflTeam ? projectorTeamColors(content.nflTeam) : null;
       return {

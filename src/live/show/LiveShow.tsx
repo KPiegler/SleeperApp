@@ -4,7 +4,7 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import '@fontsource/barlow-condensed/700.css';
 import type { DirectorCommand, DirectorState } from '../director/types';
-import type { LiveEvent } from '../events/types';
+import type { AlertMoment } from '../events/moments';
 import { ConferenceView } from './ConferenceView';
 import { EventTimeline } from './EventTimeline';
 import { formatClock } from './format';
@@ -14,8 +14,7 @@ import { InsertLayer, useInsertVisibility } from './inserts/InsertLayer';
 import type { InsertContext, ShowPlayersMap } from './inserts/insertContent';
 import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { NflStrip } from './NflStrip';
-import { PlayoffPanel, PlayoffTable, usePlayoffMoment } from './PlayoffPanel';
-import { PLAYOFF_TABLE_COOLDOWN_MS } from './playoffChange';
+import { PlayoffPanel } from './PlayoffPanel';
 import { RecapShow } from './RecapShow';
 import { ResultBoxes } from './ResultBox';
 import { ShowIntro } from './ShowIntro';
@@ -34,7 +33,8 @@ export interface LiveShowProps {
   /** Was die Regie zeigt; die Show rendert nur, sie entscheidet nichts. */
   director: DirectorState;
   onDirectorCommand(command: DirectorCommand): void;
-  activeInsert: LiveEvent | null;
+  /** Laufender Moment (Schlagzeile + Zusatzinfos); siehe events/moments.ts. */
+  activeInsert: AlertMoment | null;
   onInsertDone: () => void;
   ownerMedia: Map<number, OwnerMedia>;
   players: ShowPlayersMap;
@@ -110,18 +110,13 @@ export function LiveShow({
     [model, players, ownerMedia, features],
   );
   const insert = useInsertVisibility(phase === 'live' ? activeInsert : null, onInsertDone, features.getParam<number>('touchdown', 'durationSec'));
-  const tableCooldownSec = features.getParam<number | undefined>('playoffRace', 'tableCooldownSec');
-  const playoffMoment = usePlayoffMoment(
-    model.standings,
-    model.playoffTeams,
-    playoffRaceEnabled && phase === 'live',
-    tableCooldownSec != null ? tableCooldownSec * 1000 : PLAYOFF_TABLE_COOLDOWN_MS,
-  );
+  const insertHeadline = insert.visible?.headline ?? null;
 
   // Übergang zuerst: die Show zeigt den Regie-Stand, der gerade "auf Sendung" ist (Wechsel erst, wenn bedeckt).
   const transitionsOn = features.isEnabled('spotlightTransitions') && !reducedMotion;
   const transitionStyle: TransitionStyle = transitionsOn ? features.getParam<TransitionStyle>('spotlightTransitions', 'style') ?? 'stinger' : 'fade';
-  const { shown: onAir, transition } = useShowTransition(requestedDirector, transitionStyle);
+  // Steht eine Einblendung, wechselt die Regie darunter ohne eigenen Übergang (ein Übergang, nicht zwei).
+  const { shown: onAir, transition } = useShowTransition(requestedDirector, transitionStyle, insert.visible != null);
   const director = onAir;
   const focused = model.matchups.find((matchup) => matchup.matchupId === director.matchupId) ?? model.matchups[0];
   const view = focused ? director.view : 'conference';
@@ -129,18 +124,19 @@ export function LiveShow({
   // Rechte Spalte nur im Spotlight; in der Konferenz ist das Playoff-Rennen das sechste Widget.
   const sidePanel = spotlightOn && (playoffRaceEnabled || timelineEnabled);
   const playoffPanel = playoffRaceEnabled && (
-    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} lent={playoffMoment != null} sharedLayout={sharedLayout} />
+    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} />
   );
-  const shownInSpotlight = spotlightOn && insert.visible?.matchupId === focused.matchupId ? focused : undefined;
+  const shownInSpotlight = spotlightOn && insertHeadline?.matchupId === focused.matchupId ? focused : undefined;
 
-  // Pro Insert festhalten: kippt die Regie mitten im Insert, darf das Hero-Foto seine layoutId nicht wechseln.
+  // Pro Headline festhalten: kippt die Regie mitten im Insert, darf das Hero-Foto seine layoutId nicht wechseln.
+  // Key = Headline-Event, nicht Moment: wird ein Moment zum TD hochgestuft, entscheidet die neue Headline neu.
   const heroPlayerId = useLatchedPerKey(
-    insert.visible?.id ?? null,
-    insert.visible?.type === 'touchdown' ? visibleLivePlayer(shownInSpotlight, insert.visible.playerId) : null,
+    insertHeadline?.id ?? null,
+    insertHeadline?.type === 'touchdown' ? visibleLivePlayer(shownInSpotlight, insertHeadline.playerId) : null,
   );
   const finalMatchupId = useLatchedPerKey(
-    insert.visible?.id ?? null,
-    insert.visible?.type === 'matchupFinal' && shownInSpotlight ? shownInSpotlight.matchupId : null,
+    insertHeadline?.id ?? null,
+    insertHeadline?.type === 'matchupFinal' && shownInSpotlight ? shownInSpotlight.matchupId : null,
   );
 
   const identity: IdentityState = {
@@ -204,15 +200,13 @@ export function LiveShow({
 
               {gameStripEnabled && <NflStrip games={model.games} />}
 
-              <PlayoffTable moment={playoffMoment} standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} />
-
               <ShowTransition run={transition} matchups={model.matchups} />
 
               {phase === 'live' && (
                 <InsertLayer
                   visible={insert.visible}
+                  startedAt={insert.startedAt}
                   durationSec={insert.durationSec}
-                  onExitComplete={insert.handleExitComplete}
                   context={insertContext}
                   heroPlayerId={identity.heroPlayerId}
                   finalMatchupId={identity.finalMatchupId}

@@ -173,6 +173,7 @@ const PLAYOFF_WORD = {
   out: 'PLAYOFF-RENNEN',
   clinched: 'PLAYOFFS',
   eliminated: 'SAISONFINALE',
+  reorder: 'PLAYOFF-RENNEN',
 } as const;
 
 /**

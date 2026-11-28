@@ -48,13 +48,16 @@ export interface EngineState {
   raceStatus: Record<number, boolean>;
   /** Noch nicht angesagte Statuswechsel - erst wenn sie lange genug halten. */
   racePending: Record<number, { inPlayoffs: boolean; since: number }>;
+  /** Zuletzt gesehene Tabellen-Reihenfolge (rosterIds) und wann die Tabelle zuletzt groß kam (Feed-ms). */
+  tableOrder: number[] | null;
+  tableShownAt: number | null;
 }
 
 export function createEngineState(): EngineState {
-  return { fired: new Set(), flips: {}, winProbHistory: {}, swingCooldownUntil: {}, raceStatus: {}, racePending: {} };
+  return { fired: new Set(), flips: {}, winProbHistory: {}, swingCooldownUntil: {}, raceStatus: {}, racePending: {}, tableOrder: null, tableShownAt: null };
 }
 
-const PRIORITY = {
+export const PRIORITY = {
   touchdown: 100,
   matchupFinal: 90,
   playoffRace: 85,
@@ -67,9 +70,13 @@ const PRIORITY = {
   teamMilestone: 50,
   benchShame: 40,
   bigPlay: 35,
+  /** Tabelle stellt sich um, ohne dass jemand über die Linie ist (unter Bank-Check). */
+  playoffTable: 30,
 } as const;
 
 const SWING_WINDOW_MS = 15 * 60 * 1000;
+/** Standard-Abstand zwischen zwei großen Tabellen-Momenten (Feature-Parameter playoffRace.tableCooldownSec). */
+const TABLE_COOLDOWN_SEC = 45;
 /** Ein Playoff-Platzwechsel muss so lange halten, bevor er angesagt wird (kein Hin-und-Her). */
 const RACE_HOLD_MS = 15 * 60 * 1000;
 const SWING_COOLDOWN_MS = 10 * 60 * 1000;
@@ -83,7 +90,7 @@ function formatPct(probability: number): string {
   return `${Math.round(probability * 100)} %`;
 }
 
-function once(state: EngineState, key: string): boolean {
+export function once(state: EngineState, key: string): boolean {
   if (state.fired.has(key)) return false;
   state.fired.add(key);
   return true;
@@ -370,6 +377,7 @@ function detectRecords(prevSide: SnapshotSide | undefined, side: SnapshotSide, m
 function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: EngineState): LiveEvent[] {
   if (ctx.baseStandings.length === 0) return [];
   const standings = computeLiveStandings(ctx.baseStandings, next);
+  const table = detectTableReorder(standings, next.at, ctx, state);
   const dayFinished = next.matchups.every((m) => m.sides.every((s) => !s || s.finished));
   const entering: LiveEvent[] = [];
   const leaving: LiveEvent[] = [];
@@ -427,7 +435,40 @@ function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: Engi
     };
     (inNow ? entering : leaving).push(event);
   }
-  return [...entering, ...leaving];
+  return [...entering, ...leaving, ...table];
+}
+
+/**
+ * Tabelle stellt sich um: sofort ein Moment mit alter und neuer Reihenfolge (die Szene zeigt jeden Wechsel),
+ * dann Ruhe für den Cooldown; dazwischen zieht nur die Seitentabelle still um.
+ */
+function detectTableReorder(standings: Array<{ rosterId: number; seed: number }>, at: number, ctx: DetectorContext, state: EngineState): LiveEvent[] {
+  const nextOrder = [...standings].sort((left, right) => left.seed - right.seed).map((row) => row.rosterId);
+  const previousOrder = state.tableOrder;
+  state.tableOrder = nextOrder;
+  if (!previousOrder || previousOrder.length !== nextOrder.length || previousOrder.every((rosterId, index) => nextOrder[index] === rosterId)) return [];
+  const cooldownMs = (ctx.settings.getParam<number | undefined>('playoffRace', 'tableCooldownSec') ?? TABLE_COOLDOWN_SEC) * 1000;
+  if (state.tableShownAt != null && at - state.tableShownAt < cooldownMs) return [];
+  state.tableShownAt = at;
+  const climb = (rosterId: number) => previousOrder.indexOf(rosterId) - nextOrder.indexOf(rosterId);
+  const hero = [...nextOrder].sort((left, right) => climb(right) - climb(left))[0];
+  return [
+    {
+      id: `table:${at}`,
+      type: 'playoffRace',
+      change: 'reorder',
+      priority: PRIORITY.playoffTable,
+      style: 'lowerThird',
+      occurredAt: at,
+      matchupId: ctx.matchupOfRoster(hero),
+      rosterIds: [hero],
+      seed: nextOrder.indexOf(hero) + 1,
+      previousOrder,
+      nextOrder,
+      headline: 'PLAYOFF-RENNEN',
+      detail: `${ctx.teamName(hero)} klettert auf Platz ${nextOrder.indexOf(hero) + 1}`,
+    },
+  ];
 }
 
 /** Vergleicht zwei Snapshots und liefert alle neuen Fantasy-Ereignisse (je Feature schaltbar). */
@@ -498,6 +539,8 @@ export function detectPlayEvents(plays: BigPlay[], startingPlayerIds: Set<string
           }`,
           playText: play.text,
           points,
+          involvedPlayerIds: starters,
+          source: 'play',
         };
         events.push(touchdown);
       }

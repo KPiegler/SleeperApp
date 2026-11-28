@@ -13,7 +13,9 @@ import { createDetectorContext } from './events/context';
 import { createEngineState, detectPlayEvents, detectSnapshotEvents } from './events/detectors';
 import type { DetectorContext, EngineState } from './events/detectors';
 import { processSummaryPlays } from './events/playProcessing';
-import { InsertQueue } from './events/queue';
+import type { AlertMoment } from './events/moments';
+import { MomentQueue, type MomentQueueOptions } from './events/queue';
+import { detectStatTouchdowns } from './events/statTouchdowns';
 import { buildSnapshot } from './events/snapshot';
 import type { LiveSnapshot } from './events/snapshot';
 import { computeLiveStandings } from './events/standings';
@@ -31,13 +33,28 @@ import type { ShowModel } from './show/model';
 
 const QUEUE_TICK_MS = 250;
 const PERSIST_THROTTLE_MS = 3_000;
-const queueOptions = { minGapMs: 1_200, maxWaitMs: 90_000, maxLength: 12 };
+const BASE_QUEUE = { minGapMs: 1_200, maxWaitMs: 90_000 };
+const PLAIN_MAX_WAITING = 12;
+
+/** Warteschlangen-Einstellungen aus dem Feature „Smarte Alerts“; Fenster kurz bei Echtzeit-Daten, sonst lang. */
+function queueOptions(realtime: boolean): MomentQueueOptions {
+  const smart = isEnabled('smartAlerts');
+  return {
+    ...BASE_QUEUE,
+    smart,
+    maxChips: smart ? getParam<number>('smartAlerts', 'maxChips') : 0,
+    maxWaiting: smart ? getParam<number>('smartAlerts', 'maxWaiting') : PLAIN_MAX_WAITING,
+    windowMs: getParam<number>('smartAlerts', realtime ? 'windowLiveSec' : 'windowFallbackSec') * 1000,
+  };
+}
 
 export interface LiveShowController {
   model: ShowModel | null;
   loading: boolean;
   error: string | null;
-  activeInsert: LiveEvent | null;
+  /** Laufende Einblendung (ein Moment: Schlagzeile + Zusatzinfos), neue Revision bei jeder Anreicherung. */
+  activeInsert: AlertMoment | null;
+  /** Einblendung ist abgelaufen: nächster Moment schließt direkt an (smarte Alerts) oder es folgt die Pause. */
   finishInsert(): void;
   /** Vorschau eines Features; liefert eine Phasen-Anfrage (Intro/Recap) zurück, falls nötig. */
   preview(scenarioId: string): 'intro' | 'recap' | null;
@@ -69,7 +86,7 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
   const [projections, setProjections] = useState<Map<string, MeanVariance>>(new Map());
   const [seasonContext, setSeasonContext] = useState<SeasonContext | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeInsert, setActiveInsert] = useState<LiveEvent | null>(null);
+  const [activeInsert, setActiveInsert] = useState<AlertMoment | null>(null);
   const [history, setHistory] = useState<LiveEvent[]>([]);
   const [lastSleeperOk, setLastSleeperOk] = useState<number | null>(null);
   const [lastEspnOk, setLastEspnOk] = useState<number | null>(null);
@@ -79,7 +96,8 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
 
   const players = useMemo(() => ({ ...extraPlayers, ...rosterPlayers }), [extraPlayers, rosterPlayers]);
   const mountedAt = useRef(Date.now());
-  const queueRef = useRef(new InsertQueue(queueOptions));
+  const queueRef = useRef(new MomentQueue(queueOptions(false)));
+  const previousStatsRef = useRef<WeekStats | null>(null);
   const engineRef = useRef<EngineState>(createEngineState());
   const seenPlaysRef = useRef(new Set<string>());
   const baselinedRef = useRef(new Set<string>());
@@ -103,6 +121,7 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     baselinedRef.current = new Set();
     settledRef.current = new Set();
     currentSnapshotRef.current = null;
+    previousStatsRef.current = null;
     sessionStartRef.current = feed.now();
     setSnapshotPair({ current: null, previous: null });
     if (!gameDayKey) return;
@@ -229,6 +248,11 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
       Promise.all([feed.getMatchups(league.league_id, feedWeek.week), feed.getWeekStats(feedWeek.season, feedWeek.week)])
         .then(([matchupData, statsData]) => {
           if (cancelled) return;
+          // Socket-Touchdowns: TD-Zähler eines Starters steigt → Moment öffnet sofort (ESPN reicht später an).
+          const context = buildContext();
+          const starters = new Set(matchupData.flatMap((matchup) => matchup.starters ?? []).filter((id) => id && id !== '0'));
+          if (context) enqueue(detectStatTouchdowns(previousStatsRef.current, statsData, starters, league.scoring_settings, context, engineRef.current));
+          previousStatsRef.current = statsData;
           setMatchups(matchupData);
           setWeekStats(statsData);
           setLastSleeperOk(Date.now());
@@ -253,7 +277,7 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onOnline);
     };
-  }, [feed, league, feedWeek]);
+  }, [feed, league, feedWeek, buildContext, enqueue]);
 
   // ESPN: Scoreboard + Play-by-Play der laufenden Spiele mit Liga-Startern.
   useEffect(() => {
@@ -350,18 +374,26 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
   useEffect(() => {
     const id = setInterval(() => {
       const queue = queueRef.current;
-      if (!queue.getActive()) {
+      queue.configure(queueOptions(feed.realtime?.() ?? false));
+      const active = queue.getActive();
+      if (!active) {
         const next = queue.next(Date.now());
         if (next) setActiveInsert(next);
+      } else {
+        // Anreicherung des laufenden Moments (Chip, Upgrade, Spielzug-Text) sofort zeigen.
+        setActiveInsert((shown) => (shown?.id === active.id && shown.revision === active.revision ? shown : active));
       }
       setClockTick((t) => (t + 1) % 1_000_000);
     }, QUEUE_TICK_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [feed]);
 
   const finishInsert = useCallback(() => {
-    queueRef.current.finishActive(Date.now());
-    setActiveInsert(null);
+    const queue = queueRef.current;
+    const now = Date.now();
+    queue.finishActive(now);
+    // Smarte Alerts: direkter Übergang zum nächsten Moment statt Ausblenden → Pause → Einblenden.
+    setActiveInsert(isEnabled('smartAlerts') ? queue.next(now, { handoff: true }) : null);
   }, []);
 
   const preview = useCallback(
@@ -391,6 +423,7 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     setActiveInsert(null);
     setHistory([]);
     currentSnapshotRef.current = null;
+    previousStatsRef.current = null;
     sessionStartRef.current = feed.now();
     setSnapshotPair({ current: null, previous: null });
   }, [gameDayKey, feed]);
