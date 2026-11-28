@@ -96,7 +96,7 @@ const TONE_COLORS: Record<LiveEventType, string> = {
   playoffRace: '#818cf8',
 };
 
-function findSide(model: ShowModel, rosterId: number | undefined): { side: ShowSide; opponent: ShowSide | null } | null {
+export function findSide(model: ShowModel, rosterId: number | undefined): { side: ShowSide; opponent: ShowSide | null } | null {
   if (rosterId == null) return null;
   for (const matchup of model.matchups) {
     const [first, second] = matchup.sides;
@@ -113,7 +113,7 @@ function sideImageUrl(side: ShowSide, ownerMedia: Map<number, OwnerMedia>, owner
   return side.avatarUrl ?? side.ownerPhotoUrl;
 }
 
-function toFantasyTeam(side: ShowSide | null, context: InsertContext): InsertFantasyTeam | null {
+export function toFantasyTeam(side: ShowSide | null, context: InsertContext): InsertFantasyTeam | null {
   if (!side) return null;
   return {
     rosterId: side.rosterId,
@@ -125,7 +125,7 @@ function toFantasyTeam(side: ShowSide | null, context: InsertContext): InsertFan
   };
 }
 
-function findPerson(playerId: string | undefined, context: InsertContext): InsertPerson | null {
+export function findPerson(playerId: string | undefined, context: InsertContext): InsertPerson | null {
   if (!playerId) return null;
   for (const matchup of context.model.matchups) {
     for (const side of matchup.sides) {
@@ -267,7 +267,15 @@ export function describeInsert(event: LiveEvent, context: InsertContext): Insert
         counter: { value: event.points, prefix: '', suffix: 'PKT', decimals: 2 },
       };
     case 'benchShame':
-      return { ...base, kicker: 'BANK-CHECK', bigWord: 'BANK', icon: 'chair', primary: tone, secondary: fantasyColor };
+      return {
+        ...base,
+        kicker: 'BANK-CHECK',
+        bigWord: 'BANK',
+        icon: 'chair',
+        primary: tone,
+        secondary: fantasyColor,
+        counter: { value: event.benchPoints, prefix: '', suffix: 'PKT AUF DER BANK', decimals: 2 },
+      };
     case 'exPlayer':
       return {
         ...base,

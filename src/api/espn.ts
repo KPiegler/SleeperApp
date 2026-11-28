@@ -65,6 +65,8 @@ export interface EspnPlay {
   scoringPlay?: boolean;
   start?: EspnFieldPosition;
   end?: EspnFieldPosition;
+  /** Nur bei Scoring-Plays: das Team, das gepunktet hat. */
+  team?: { abbreviation: string };
 }
 
 export interface EspnScoringPlay extends EspnPlay {

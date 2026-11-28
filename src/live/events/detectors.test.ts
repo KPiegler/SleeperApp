@@ -222,6 +222,19 @@ function bigPlay(partial: Partial<BigPlay>): BigPlay {
 describe('play events', () => {
   const starters = new Set(['kelce-a', 'mahomes-b']);
 
+  it('touchdown carries the play (kind, yards, passer, receiver) and each starter’s points', () => {
+    const events = detectPlayEvents(
+      [bigPlay({ matchedPlayerIds: ['mahomes-b', 'kelce-a'], pointsByPlayerId: { 'mahomes-b': 4.5, 'kelce-a': 8.2 }, roles: { passerId: 'mahomes-b', receiverId: 'kelce-a' }, startYardsToEndzone: 12 })],
+      starters,
+      context(),
+      createEngineState(),
+    );
+    expect(events[0]).toMatchObject({
+      play: { kind: 'pass', yards: 12, fromYardsToEndzone: 12, passerId: 'mahomes-b', receiverId: 'kelce-a' },
+      pointsByPlayer: { 'mahomes-b': 4.5, 'kelce-a': 8.2 },
+    });
+  });
+
   it('creates a touchdown only for matched starters (no alert for unknown scorers)', () => {
     const ctx = context();
     expect(detectPlayEvents([bigPlay({ matchedPlayerIds: [], pointsByPlayerId: {} })], starters, ctx, createEngineState())).toEqual([]);

@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ShowIcon } from '../icons';
 import type { ChipContent } from './chipContent';
@@ -37,6 +37,36 @@ export function ChipRail({ chips, family, landingId }: { chips: ChipContent[]; f
   );
 }
 
+/** Split-Flap: nach dem Aufklappen dreht der Stand Ziffer für Ziffer vom alten auf den neuen Wert (sketch-v18). */
+const FLIP_AFTER = 0.7;
+const STAMP_AFTER = 0.75;
+const FLAP_STAGGER = 0.055;
+
+function FlapValue({ flip, delay }: { flip: { from: string; to: string }; delay: number }) {
+  const [flipped, setFlipped] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setFlipped(true), delay * 1000);
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+  const text = flipped ? flip.to : flip.from;
+  return (
+    <span className="ls-chip-value ls-chip-flap" aria-label={flip.to}>
+      {Array.from(text).map((character, index) => (
+        <motion.span
+          // Neuer Key bei geänderter Ziffer: das Zeichen klappt neu ein.
+          key={`${index}-${character}`}
+          className="ls-chip-flap-cell"
+          initial={flipped && flip.from[index] !== character ? { transform: 'rotateX(-90deg)' } : false}
+          animate={{ transform: 'rotateX(0deg)' }}
+          transition={{ delay: index * FLAP_STAGGER, duration: 0.22, ease: OUT }}
+        >
+          {character === ' ' ? '\u00a0' : character}
+        </motion.span>
+      ))}
+    </span>
+  );
+}
+
 function Chip({ chip, delay, withBolt }: { chip: ChipContent; delay: number; withBolt: boolean }) {
   const boltTime = withBolt ? 0.24 : 0;
   const open = delay + boltTime;
@@ -65,7 +95,7 @@ function Chip({ chip, delay, withBolt }: { chip: ChipContent; delay: number; wit
       {[
         <ShowIcon key="icon" name={chip.icon} className="ls-chip-icon" />,
         <span key="label" className="ls-chip-label">{chip.label}</span>,
-        chip.value ? <span key="value" className="ls-chip-value">{chip.value}</span> : null,
+        chip.flip ? <FlapValue key="value" flip={chip.flip} delay={open + FLIP_AFTER} /> : chip.value ? <span key="value" className="ls-chip-value">{chip.value}</span> : null,
       ]
         .filter(Boolean)
         .map((part, index) => (
@@ -79,6 +109,16 @@ function Chip({ chip, delay, withBolt }: { chip: ChipContent; delay: number; wit
             {part}
           </motion.span>
         ))}
+      {chip.flip && (
+        <motion.span
+          className="ls-chip-stamp"
+          initial={{ opacity: 0, transform: 'rotate(-8deg) scale(2.6)' }}
+          animate={{ opacity: 1, transform: 'rotate(-8deg) scale(1)' }}
+          transition={{ delay: open + FLIP_AFTER + STAMP_AFTER, duration: 0.32, ease: SLAM }}
+        >
+          Führung
+        </motion.span>
+      )}
       <motion.span
         className="ls-chip-flash"
         initial={{ opacity: 0, transform: 'skewX(-14deg) translateX(-200%)' }}

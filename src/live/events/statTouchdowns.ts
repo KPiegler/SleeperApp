@@ -1,10 +1,14 @@
 import type { WeekStats } from '../../api/types';
 import { computeFantasyPoints } from '../../lib/scoring';
 import { formatPoints, once, PRIORITY, type DetectorContext, type EngineState } from './detectors';
-import type { LiveEventOf } from './types';
+import { playFromStat } from './touchdownPlay';
+import type { LiveEventOf, TouchdownStat } from './types';
 
-/** Sleeper-Stat-Zähler, deren +1 einen Touchdown des Spielers bedeutet (Owner 2026-11-28, Entscheidung 2.0). */
-export const TOUCHDOWN_STATS = ['pass_td', 'rush_td', 'rec_td'] as const;
+/**
+ * Sleeper-Stat-Zähler, deren +1 einen Touchdown bedeutet (Owner 2026-11-28, Entscheidung 2.0). DEF: def_td
+ * (INT-/Fumble-Return), def_st_td/st_td (Kick-/Punt-Return); Schlüssel aus den Liga-scoring_settings.
+ */
+export const TOUCHDOWN_STATS: readonly TouchdownStat[] = ['pass_td', 'rush_td', 'rec_td', 'def_td', 'def_st_td', 'st_td'];
 
 /**
  * Touchdowns direkt aus den Sleeper-Stats (per Socket ~1 s nach dem Play): steigt ein TD-Zähler eines
@@ -49,6 +53,9 @@ export function detectStatTouchdowns(
         detail: `${ctx.playerName(playerId)} +${formatPoints(points)} Pkt. für ${ctx.teamName(rosterId)}`,
         playText: '',
         points,
+        stat,
+        play: playFromStat(stat, playerId, before, after),
+        pointsByPlayer: { [playerId]: points },
       });
     }
   }

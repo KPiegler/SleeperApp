@@ -21,6 +21,7 @@ import {
 import { PanelInsert } from './PanelInsert';
 import { SceneInsert } from './SceneInsert';
 import { describeScene, isSceneEvent, type SceneContent } from './sceneContent';
+import { chipsBesideStory, describeStory, isStoryTakeover, type PlayStory } from './storyContent';
 import { TakeoverInsert } from './TakeoverInsert';
 
 const DEFAULT_INSERT_SECONDS = { takeover: 7, lowerThird: 6, cornerBug: 5.5 } as const;
@@ -32,8 +33,14 @@ const SLAM: [number, number, number, number] = [0.7, 0, 0.84, 0];
 const OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const IN_OUT: [number, number, number, number] = [0.65, 0, 0.35, 1];
 
-export function insertDurationSec(event: LiveEvent, touchdownSec: number): number {
-  if (event.type === 'touchdown') return touchdownSec;
+/** Zweiter Beat (Spielzug-Story, sketch-v18) braucht so viel mehr Standzeit. */
+export const STORY_EXTRA_SECONDS = 3;
+/** INT, verlorener Fumble, Bank-Check als Takeover mit Story. */
+const STORY_TAKEOVER_SECONDS = 8;
+
+export function insertDurationSec(event: LiveEvent, touchdownSec: number, hasStory = false): number {
+  if (event.type === 'touchdown') return touchdownSec + (hasStory ? STORY_EXTRA_SECONDS : 0);
+  if (hasStory && isStoryTakeover(event)) return STORY_TAKEOVER_SECONDS;
   if (event.type === 'playoffRace') return PLAYOFF_SCENE_SECONDS;
   if (isSceneEvent(event)) return SCENE_SECONDS;
   return DEFAULT_INSERT_SECONDS[event.style];
@@ -43,13 +50,13 @@ export function insertDurationSec(event: LiveEvent, touchdownSec: number): numbe
  * Wie lange der laufende Moment steht: Schlagzeile + 2 s je Chip (höchstens 12 s), neu ab einem Upgrade.
  * Danach `onInsertDone` sofort: der Controller schließt den nächsten Moment direkt an oder blendet aus.
  */
-export function useInsertVisibility(moment: AlertMoment | null, onInsertDone: () => void, touchdownSec: number) {
+export function useInsertVisibility(moment: AlertMoment | null, onInsertDone: () => void, touchdownSec: number, hasStory = false) {
   const onDoneRef = useRef(onInsertDone);
   onDoneRef.current = onInsertDone;
   const startRef = useRef<{ key: string; at: number } | null>(null);
   const headlineKey = moment ? `${moment.id}|${moment.headline.id}` : null;
   if (headlineKey && startRef.current?.key !== headlineKey) startRef.current = { key: headlineKey, at: Date.now() };
-  const totalMs = moment ? momentDurationMs(insertDurationSec(moment.headline, touchdownSec) * 1000, moment.chips.length) : 0;
+  const totalMs = moment ? momentDurationMs(insertDurationSec(moment.headline, touchdownSec, hasStory) * 1000, moment.chips.length) : 0;
   const startedAt = startRef.current?.at ?? 0;
 
   useEffect(() => {
@@ -76,6 +83,8 @@ type Cover =
 
 function describe(moment: AlertMoment, context: InsertContext): { family: InsertFamily; scene: SceneContent | null } {
   const headline = moment.headline;
+  // INT, verlorener Fumble, Bank-Check: Takeover mit Spielzug-Story (sketch-v18), solange die Story-Daten reichen.
+  if (isStoryTakeover(headline) && describeStory(moment, context)) return { family: 'takeover', scene: null };
   if (isSceneEvent(headline)) {
     try {
       return { family: 'scene', scene: describeScene(headline, context, moment.members) };
@@ -171,7 +180,8 @@ export function InsertLayer({
   // Inhalt mit frischen Daten (Punkte, Fotos) neu beschreiben, ohne Übergang auszulösen.
   const content = useMemo(() => (shown ? describeInsert(shown.moment.headline, context) : null), [shown, context]);
   const scene = useMemo(() => (shown?.family === 'scene' ? describe(shown.moment, context).scene ?? shown.scene : null), [shown, context]);
-  const chips = useMemo(() => (shown ? shown.moment.chips.map((chip) => describeChip(chip, context)) : []), [shown, context]);
+  const story = useMemo<PlayStory | null>(() => (shown?.family === 'takeover' ? describeStory(shown.moment, context) : null), [shown, context]);
+  const chips = useMemo(() => (shown ? chipsBesideStory(story, shown.moment.chips).map((chip) => describeChip(chip, context)) : []), [shown, story, context]);
   const headline = shown?.moment.headline;
 
   return (
@@ -184,6 +194,7 @@ export function InsertLayer({
             content={content}
             sharedHero={heroPlayerId != null && heroPlayerId === content.person?.playerId}
             sharedScoresMatchupId={finalMatchupId}
+            story={story}
           />
         )}
         {shown && headline && !scene && content && shown.family === 'panel' && (

@@ -12,7 +12,7 @@ function context(disabled: string[] = []): DetectorContext {
     playerName: (id) => `Player ${id}`,
     playerTeam: () => 'KC',
     playerPosition: () => 'TE',
-    rosterOfPlayer: (id) => (id === 'kelce' ? 1 : id === 'mahomes' ? 2 : null),
+    rosterOfPlayer: (id) => (id === 'kelce' ? 1 : id === 'mahomes' ? 2 : id === 'PIT' ? 3 : null),
     matchupOfRoster: (rosterId) => (rosterId === 1 ? 1 : 2),
     seasonRecords: { teamHigh: null, playerHigh: null },
     formerOwners: new Map(),
@@ -23,9 +23,20 @@ function context(disabled: string[] = []): DetectorContext {
   };
 }
 
-const starters = new Set(['kelce', 'mahomes']);
+const starters = new Set(['kelce', 'mahomes', 'PIT']);
 
 describe('detectStatTouchdowns (Sleeper socket: TD counter +1)', () => {
+  it('names the counter, the play it implies and the player’s points', () => {
+    const [touchdown] = detectStatTouchdowns({ kelce: { rec: 3, rec_yd: 30 } }, { kelce: { rec: 4, rec_yd: 34, rec_td: 1 } }, starters, scoring, context(), createEngineState());
+    expect(touchdown).toMatchObject({ stat: 'rec_td', play: { kind: 'pass', receiverId: 'kelce', yards: 4 }, pointsByPlayer: { kelce: 7.4 } });
+  });
+
+  it('a starting defense scores too (def_td), with the full stat swing as points', () => {
+    const events = detectStatTouchdowns({ PIT: { int: 1 } }, { PIT: { int: 2, def_td: 1 } }, starters, { ...scoring, def_td: 6, int: 2 }, context(), createEngineState());
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ playerId: 'PIT', stat: 'def_td', play: { kind: 'defense', defenseTeam: 'PIT' }, points: 8 });
+  });
+
   it('a starter’s rec_td going up is a touchdown right away, with the play’s fantasy points', () => {
     const events = detectStatTouchdowns(
       { kelce: { rec: 3, rec_yd: 30 } },

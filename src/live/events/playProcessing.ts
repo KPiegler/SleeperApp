@@ -1,6 +1,8 @@
 import type { EspnSummary } from '../../api/espn';
-import { estimatePlayPoints, extractBigPlays } from '../../lib/bigPlays';
+import { estimatePlayPoints, extractBigPlays, playRoles, touchdownKind } from '../../lib/bigPlays';
 import type { BigPlay } from '../../lib/bigPlays';
+import { computeFantasyPoints } from '../../lib/scoring';
+import { defenseStatsFor, isReturnKind } from './touchdownPlay';
 
 /** Plays, die laut Datenquelle älter sind, lösen keinen Alert mehr aus (Rückstau, Zeitsprung). */
 export const STALE_PLAY_MS = 3 * 60 * 1000;
@@ -54,6 +56,11 @@ export function processSummaryPlays({
     })
     .map((play) => {
       const pointsByPlayerId = estimatePlayPoints(play, candidates, scoring);
-      return { ...play, pointsByPlayerId, matchedPlayerIds: Object.keys(pointsByPlayerId) };
+      // Return-TDs gehören der punktenden Defense (Sleeper-DEF-ID = Team-Kürzel); ob sie startet, prüft der Detektor.
+      const kind = play.category === 'TD' ? touchdownKind(play.rawType, play.scoringPlay === true) : null;
+      if (kind && isReturnKind(kind) && play.scoringTeam) {
+        pointsByPlayerId[play.scoringTeam] = computeFantasyPoints(defenseStatsFor(kind), scoring);
+      }
+      return { ...play, pointsByPlayerId, matchedPlayerIds: Object.keys(pointsByPlayerId), roles: playRoles(play, candidates) };
     });
 }
