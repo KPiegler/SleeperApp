@@ -7,6 +7,9 @@ import { SHORTCUTS } from '../director/shortcuts';
 import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, swapSeeds } from './mockModel';
 import type { ShowModel } from './model';
 import { ShortcutHelp } from './ShortcutHelp';
+import { createPreviewTv } from '../tvsync/previewTv';
+import { TvSyncControls, TvSyncStatus } from '../tvsync/TvSyncControls';
+import { TvSyncPanel } from '../tvsync/TvSyncPanel';
 import type { ShowFeatures, ShowPhase } from './types';
 
 interface FrameSize {
@@ -156,7 +159,8 @@ function mockCommand(state: DirectorState, command: DirectorCommand, matchupIds:
  * Vorschau der Show mit Mock-Spieltag: Regie (Auto/Spotlight/Konferenz, Fokus, Weiter), jedes Insert,
  * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
  * URL-Parameter für Screenshots: `size`, `phase`, `view=conference|ticker`, `transition=stinger|wipe|sweep|fade`, `focus`, `insert`, `hold` (Sekunden
- * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`).
+ * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`),
+ * `tv=bar|panel|paused` (TV-Sync-Leiste, Mess-Dialog, pausierter Zustand).
  */
 export function ShowPreview() {
   const search = useMemo(readSearch, []);
@@ -169,6 +173,14 @@ export function ShowPreview() {
   const [tickIndex, setTickIndex] = useState(0);
   const [seedsSwapped, setSeedsSwapped] = useState(false);
   const [helpOpen, setHelpOpen] = useState(search.has('help'));
+  const tvMode = search.get('tv');
+  const previewTv = useMemo(() => {
+    if (!tvMode) return null;
+    const tv = createPreviewTv();
+    if (tvMode === 'paused') tv.clock.pause();
+    return tv;
+  }, [tvMode]);
+  const [tvPanelOpen, setTvPanelOpen] = useState(tvMode === 'panel');
   const events = useMemo(() => createMockShowModel().recentEvents, []);
   const initialInsert = search.get('insert');
   const [activeInsert, setActiveInsert] = useState<LiveEvent | null>(() => {
@@ -263,11 +275,14 @@ export function ShowPreview() {
               {liveTick ? '⏸ Pause' : '▶ Live-Tick'}
             </button>
             <span>Sim · So 21:42</span>
+            {previewTv && <TvSyncControls tv={previewTv} onOpenSync={() => setTvPanelOpen(true)} />}
           </span>
         }
         onExit={() => window.history.back()}
       />
       <ShortcutHelp open={helpOpen} onClose={closeHelp} shortcuts={SHORTCUTS} />
+      {previewTv && <TvSyncStatus tv={previewTv} />}
+      {previewTv && tvPanelOpen && <TvSyncPanel tv={previewTv} onClose={() => setTvPanelOpen(false)} />}
     </>
   );
 

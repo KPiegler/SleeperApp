@@ -16,6 +16,8 @@ import { actionForKey, SHORTCUTS } from '../live/director/shortcuts';
 import { useDirector } from '../live/director/useDirector';
 import type { ShowPhase } from '../live/show/types';
 import { SimControls } from '../live/sim/SimControls';
+import { TvSyncControls, TvSyncStatus } from '../live/tvsync/TvSyncControls';
+import { TvSyncPanel } from '../live/tvsync/TvSyncPanel';
 import { useLiveShow } from '../live/useLiveShow';
 import { useWakeLock } from '../live/useWakeLock';
 import '../live/liveShowPage.css';
@@ -33,13 +35,14 @@ export function LiveShowPage() {
   const navigate = useNavigate();
   const { league, teams } = useLeagueData();
   useFeatureSettings();
-  const { feed, feedWeek, sim, loading: feedLoading, error: feedError, restartSim } = useShowFeed();
+  const { feed, feedWeek, sim, tv, loading: feedLoading, error: feedError, restartSim } = useShowFeed();
   const controller = useLiveShow(feed ?? realFeed, feed ? feedWeek : null);
   const ownerMedia = useOwnerMedia();
   const [started, setStarted] = useState(false);
   const [phase, setPhase] = useState<ShowPhase>('intro');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tvPanelOpen, setTvPanelOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const recapShownRef = useRef(false);
   const { model, activeInsert } = controller;
@@ -80,7 +83,7 @@ export function LiveShowPage() {
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
       const action = actionForKey(event.key);
       if (!action) return;
-      if (settingsOpen && action.type !== 'close') return;
+      if ((settingsOpen || tvPanelOpen) && action.type !== 'close') return;
       if (helpOpen && action.type !== 'close' && action.type !== 'help') return;
       event.preventDefault();
       switch (action.type) {
@@ -97,8 +100,9 @@ export function LiveShowPage() {
         case 'settings':
           setSettingsOpen(true);
           break;
-        case 'simPause':
+        case 'pause':
           if (sim) sim.clock.setPaused(!sim.clock.getState().paused);
+          else tv?.clock.togglePause();
           break;
         case 'help':
           setHelpOpen((value) => !value);
@@ -106,12 +110,13 @@ export function LiveShowPage() {
         case 'close':
           setHelpOpen(false);
           setSettingsOpen(false);
+          setTvPanelOpen(false);
           break;
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [started, settingsOpen, helpOpen, command, sim]);
+  }, [started, settingsOpen, helpOpen, tvPanelOpen, command, sim, tv]);
 
   const exit = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -146,6 +151,8 @@ export function LiveShowPage() {
     </div>
   );
 
+  const tvPanel = tvPanelOpen && tv && <TvSyncPanel tv={tv} onClose={() => setTvPanelOpen(false)} />;
+
   if (!started || !model || !director) {
     return (
       <div className="live-show-gate">
@@ -163,6 +170,11 @@ export function LiveShowPage() {
             {model ? '▶ Show starten' : feedLoading || controller.loading ? 'Lade Spieltag…' : 'Warte auf Daten…'}
           </button>
           <div className="live-show-gate-links">
+            {tv && (
+              <button type="button" className="btn btn-ghost" onClick={() => setTvPanelOpen(true)}>
+                📺 TV-Sync
+              </button>
+            )}
             <button type="button" className="btn btn-ghost" onClick={() => setSettingsOpen(true)}>
               ⚙ Einstellungen
             </button>
@@ -172,7 +184,9 @@ export function LiveShowPage() {
           </div>
           <p className="live-show-gate-note">Tipp: Chrome im Vollbild, Ton an. Klick auf „Show starten“ aktiviert Sound und hält den Bildschirm wach.</p>
         </div>
+        {tv && <TvSyncStatus tv={tv} />}
         {settingsDrawer}
+        {tvPanel}
       </div>
     );
   }
@@ -195,6 +209,7 @@ export function LiveShowPage() {
         simControls={
           <div className="live-show-toolbar">
             {sim && <SimControls sim={sim} history={controller.history} onRestart={restart} onSeek={resetAfterSeek} />}
+            {tv && <TvSyncControls tv={tv} onOpenSync={() => setTvPanelOpen(true)} />}
             {muted && <span className="live-show-muted">Ton aus · M</span>}
             <button type="button" className="live-show-gear" onClick={() => setHelpOpen(true)} aria-label="Tastenkürzel anzeigen">
               ?
@@ -206,7 +221,9 @@ export function LiveShowPage() {
         }
       />
       <ShortcutHelp open={helpOpen} onClose={() => setHelpOpen(false)} shortcuts={SHORTCUTS} />
+      {tv && <TvSyncStatus tv={tv} />}
       {settingsDrawer}
+      {tvPanel}
     </>
   );
 }

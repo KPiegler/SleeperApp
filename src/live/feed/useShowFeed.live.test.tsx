@@ -16,10 +16,24 @@ const fakeSocket = {
 vi.mock('../../api/sleeperSocket', () => ({ connectSleeperLiveSocket: vi.fn(() => fakeSocket) }));
 
 describe('useShowFeed live source', () => {
+  it('wraps the live source in the TV-Sync delay by default and never hands out the undelayed source', async () => {
+    const { useShowFeed } = await import('./useShowFeed');
+    const { realFeed } = await import('./realFeed');
+
+    const { result, unmount } = renderHook(() => useShowFeed());
+    expect(result.current.feed).not.toBe(realFeed);
+    await waitFor(() => expect(result.current.tv).not.toBeNull());
+    expect(result.current.feed).toBe(result.current.tv);
+    expect(result.current.feed?.now()).toBeLessThan(Date.now() - 30_000);
+    expect(result.current.loading).toBe(false);
+    unmount();
+  });
+
   it('uses the socket feed by default and falls back to pure polling when the setting is off', async () => {
     const { useShowFeed } = await import('./useShowFeed');
     const { realFeed } = await import('./realFeed');
     const { setEnabled } = await import('../settings/store');
+    setEnabled('tvSync', false);
 
     const { result } = renderHook(() => useShowFeed());
     await waitFor(() => expect(result.current.feed?.subscribe).toBeTypeOf('function'));

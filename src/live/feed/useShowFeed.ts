@@ -10,6 +10,11 @@ import { SimClock } from '../sim/simClock';
 import { createSimFeed } from '../sim/simFeed';
 import type { SimFeed } from '../sim/simFeed';
 import { getParam, isEnabled, useFeatureSettings } from '../settings/store';
+import { indexedDbBufferPersistence } from '../tvsync/bufferStore';
+import { createDelayedFeed } from '../tvsync/delayedFeed';
+import type { DelayedFeed } from '../tvsync/delayedFeed';
+import { TvClock } from '../tvsync/tvClock';
+import { loadTvClockState, saveTvClockState } from '../tvsync/tvClockStore';
 import { realFeed } from './realFeed';
 import { createSocketFeed } from './socketFeed';
 import type { SocketFeed } from './socketFeed';
@@ -45,6 +50,8 @@ export interface ShowFeedState {
   feed: LiveFeed | null;
   feedWeek: FeedWeek | null;
   sim: SimFeed | null;
+  /** Live mit TV-Sync: um die TV-Verzögerung zurückgehaltene Datenquelle samt TV-Uhr. */
+  tv: DelayedFeed | null;
   loading: boolean;
   error: string | null;
   /** Simulation neu laden und an den Anfang springen. */
@@ -153,6 +160,34 @@ export function useShowFeed(): ShowFeedState {
     };
   }, [socketEnabled, leagueSeason, scoring]);
 
+  // TV-Sync: die ganze Live-Quelle läuft um die TV-Verzögerung versetzt (eine Uhr pro Seitenaufruf).
+  const tvSyncEnabled = !simEnabled && isEnabled('tvSync');
+  const [tvClock] = useState(
+    () =>
+      new TvClock(loadTvClockState(getParam<number>('tvSync', 'startDelaySec') * 1000, Date.now()), Date.now, (state) =>
+        saveTvClockState(state, Date.now()),
+      ),
+  );
+  const liveBase = socketEnabled ? socketFeed : realFeed;
+  const leagueId = league?.league_id;
+  const [tvFeed, setTvFeed] = useState<DelayedFeed | null>(null);
+  useEffect(() => {
+    if (!tvSyncEnabled || !liveBase || !liveWeek || !leagueId) return;
+    const created = createDelayedFeed({
+      base: liveBase,
+      clock: tvClock,
+      liveWeek: { season: liveWeek.season, week: liveWeek.week },
+      scope: `${leagueId}:${liveWeek.season}:${liveWeek.week}`,
+      revealAfterSnapMs: () => getParam<number>('tvSync', 'revealAfterSnapSec') * 1000,
+      persistence: indexedDbBufferPersistence,
+    });
+    setTvFeed(created);
+    return () => {
+      created.close();
+      setTvFeed(null);
+    };
+  }, [tvSyncEnabled, liveBase, liveWeek, leagueId, tvClock]);
+
   const restartSim = useCallback(() => setRestartKey((k) => k + 1), []);
   // Stabile Referenz - Effekte (Polling, Saisondaten, Spieltag-Gedächtnis) hängen davon ab.
   const simWeek: FeedWeek | null = useMemo(
@@ -165,10 +200,15 @@ export function useShowFeed(): ShowFeedState {
       feed: sim,
       feedWeek: simWeek,
       sim,
+      tv: null,
       loading: !sim && !error,
       error,
       restartSim,
     };
   }
-  return { feed: (socketEnabled && socketFeed) || realFeed, feedWeek: liveWeek, sim: null, loading: false, error: null, restartSim };
+  if (tvSyncEnabled) {
+    // Bis die verzögerte Quelle steht, keine unverzögerte Quelle herausgeben - sonst spoilert der erste Abruf.
+    return { feed: tvFeed, feedWeek: liveWeek, sim: null, tv: tvFeed, loading: !tvFeed && liveWeek !== null, error: null, restartSim };
+  }
+  return { feed: (socketEnabled && socketFeed) || realFeed, feedWeek: liveWeek, sim: null, tv: null, loading: false, error: null, restartSim };
 }

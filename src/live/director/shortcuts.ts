@@ -5,7 +5,7 @@ export type ShowAction =
   | { type: 'fullscreen' }
   | { type: 'mute' }
   | { type: 'settings' }
-  | { type: 'simPause' }
+  | { type: 'pause' }
   | { type: 'help' }
   | { type: 'close' };
 
@@ -21,7 +21,7 @@ export const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['F'], label: 'Vollbild an / aus' },
   { keys: ['M'], label: 'Ton aus / an' },
   { keys: ['E'], label: 'Einstellungen' },
-  { keys: ['Leertaste'], label: 'Simulation pausieren / weiter' },
+  { keys: ['Leertaste'], label: 'Pause / weiter (Simulation bzw. TV-Sync, wenn der TV pausiert)' },
   { keys: ['?'], label: 'Diese Hilfe' },
   { keys: ['Esc'], label: 'Hilfe / Einstellungen schließen' },
 ];
@@ -50,7 +50,7 @@ export function actionForKey(key: string): ShowAction | null {
     case 'e':
       return { type: 'settings' };
     case ' ':
-      return { type: 'simPause' };
+      return { type: 'pause' };
     case '?':
     case 'h':
       return { type: 'help' };

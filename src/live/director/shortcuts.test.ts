@@ -12,7 +12,7 @@ describe('show shortcuts', () => {
     expect(actionForKey('p')).toEqual({ type: 'director', command: { type: 'togglePin' } });
     expect(actionForKey('f')).toEqual({ type: 'fullscreen' });
     expect(actionForKey('m')).toEqual({ type: 'mute' });
-    expect(actionForKey(' ')).toEqual({ type: 'simPause' });
+    expect(actionForKey(' ')).toEqual({ type: 'pause' });
     expect(actionForKey('?')).toEqual({ type: 'help' });
     expect(actionForKey('Escape')).toEqual({ type: 'close' });
     expect(actionForKey('x')).toBeNull();

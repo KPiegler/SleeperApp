@@ -391,6 +391,21 @@ export const FEATURES = [
     defaultEnabled: true,
     params: [],
   },
+  {
+    id: 'tvSync',
+    category: 'data',
+    title: 'TV-Sync (Spoiler-Schutz)',
+    description:
+      'Hält die ganze Show so weit zurück, wie euer Fernseher hinter live liegt (Stream/RedZone): Punkte, Spielstände, Alerts und Ton erscheinen erst, wenn der Spielzug im TV gelaufen ist. Gemessen wird per Tipp auf den Snap.',
+    example: 'DAZN läuft 63 s hinter live → der Touchdown-Alarm kommt kurz nachdem ihr den TD im TV gesehen habt, nicht 60 s vorher.',
+    howToTest: 'Live-Show starten, in der Leiste unten „TV“ antippen: Spiel wählen, beim Snap tippen, Uhr aus der TV-Einblendung eingeben. Wirkt nicht in der Simulation.',
+    defaultEnabled: true,
+    params: [
+      { key: 'startDelaySec', label: 'Start-Verzögerung bis zur ersten Messung', type: 'number', default: 60, min: 0, max: 600, step: 5, unit: 's' },
+      { key: 'marginSec', label: 'Sicherheitsabstand auf die Messung', type: 'number', default: 3, min: 0, max: 15, step: 1, unit: 's' },
+      { key: 'revealAfterSnapSec', label: 'Spielzug gilt als gezeigt nach Snap', type: 'number', default: 10, min: 0, max: 30, step: 1, unit: 's' },
+    ],
+  },
   // Simulation
   {
     id: 'simulation',

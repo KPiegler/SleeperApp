@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createIdbStore } from '../../lib/idbStore';
 import type { OwnerMedia } from '../show/model';
 
 /**
@@ -73,52 +74,18 @@ export function validateMediaFile(kind: MediaKind, candidate: { name?: string; t
   return null;
 }
 
-const DB_NAME = 'watchparty-media';
-const DB_VERSION = 1;
-const STORE_NAME = 'ownerMedia';
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-function openDatabase(): Promise<IDBDatabase> {
-  if (!dbPromise) {
-    dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      if (typeof indexedDB === 'undefined') {
-        reject(new Error('Dieser Browser kann keine Medien speichern (IndexedDB fehlt).'));
-        return;
-      }
-      const request = indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore(STORE_NAME, { keyPath: 'rosterId' });
-      };
-      request.onsuccess = () => {
-        const database = request.result;
-        // Neuere Version in einem anderen Tab: Verbindung freigeben, beim nächsten Zugriff neu öffnen.
-        database.onversionchange = () => {
-          database.close();
-          dbPromise = null;
-        };
-        resolve(database);
-      };
-      request.onerror = () => reject(request.error ?? new Error('Medienspeicher konnte nicht geöffnet werden.'));
-    }).catch((error: unknown) => {
-      dbPromise = null;
-      throw error;
-    });
-  }
-  return dbPromise;
-}
-
-/** Führt `work` in einer Transaktion aus und löst erst nach `complete` auf. */
-async function withStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  const database = await openDatabase();
-  return new Promise<T | undefined>((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, mode);
-    const request = work(transaction.objectStore(STORE_NAME));
-    transaction.oncomplete = () => resolve(request ? request.result : undefined);
-    transaction.onerror = () => reject(transaction.error ?? new Error('Medienspeicher-Fehler.'));
-    transaction.onabort = () => reject(transaction.error ?? new Error('Speichern abgebrochen (Speicher voll?).'));
-  });
-}
+const mediaDatabase = createIdbStore({
+  databaseName: 'watchparty-media',
+  version: 1,
+  storeName: 'ownerMedia',
+  keyPath: 'rosterId',
+  messages: {
+    unavailable: 'Dieser Browser kann keine Medien speichern (IndexedDB fehlt).',
+    openFailed: 'Medienspeicher konnte nicht geöffnet werden.',
+    failed: 'Medienspeicher-Fehler.',
+    aborted: 'Speichern abgebrochen (Speicher voll?).',
+  },
+});
 
 const listeners = new Set<() => void>();
 
@@ -149,12 +116,12 @@ async function requestPersistentStorage() {
 }
 
 export async function getAllMedia(): Promise<OwnerMediaRecord[]> {
-  return (await withStore<OwnerMediaRecord[]>('readonly', (store) => store.getAll())) ?? [];
+  return (await mediaDatabase.run<OwnerMediaRecord[]>('readonly', (store) => store.getAll())) ?? [];
 }
 
 /** Liest, ändert und schreibt den Datensatz eines Teams in einer Transaktion; leere Datensätze werden gelöscht. */
 async function updateRecord(rosterId: number, change: (record: OwnerMediaRecord) => OwnerMediaRecord) {
-  await withStore('readwrite', (store) => {
+  await mediaDatabase.run('readwrite', (store) => {
     const getRequest = store.get(rosterId);
     getRequest.onsuccess = () => {
       const existing = getRequest.result as OwnerMediaRecord | undefined;
@@ -194,7 +161,7 @@ export function removeSound(rosterId: number): Promise<void> {
 /** Ersetzt alle gespeicherten Medien in einer Transaktion (Backup-Import). */
 export async function replaceAllMedia(records: OwnerMediaRecord[]): Promise<void> {
   if (records.length > 0) void requestPersistentStorage();
-  await withStore('readwrite', (store) => {
+  await mediaDatabase.run('readwrite', (store) => {
     store.clear();
     records.forEach((record) => store.put(record));
   });
