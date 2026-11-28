@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
-import { motion, useReducedMotionConfig } from 'motion/react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { motion, usePresenceData, useReducedMotionConfig } from 'motion/react';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { formatPercent, formatPoints } from '../format';
 import { Headshot, TeamAvatar } from '../media';
 import type { InsertFantasyTeam, InsertPerson } from './insertContent';
+import { insertExit, type InsertEntrance, type InsertExit } from './insertMotion';
 import type { SceneCause, SceneContent } from './sceneContent';
 
 /**
@@ -15,6 +16,8 @@ import type { SceneCause, SceneContent } from './sceneContent';
 
 const OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
 const EXIT_IN: [number, number, number, number] = [0.64, 0, 0.78, 0];
+const SNAP: [number, number, number, number] = [0.34, 1.56, 0.64, 1];
+const IN_OUT: [number, number, number, number] = [0.65, 0, 0.35, 1];
 /** Eine Show-Einheit (--u = Bühnenhöhe / 1080) in px; die Bühne füllt das Fenster. */
 function unit(): number {
   return typeof window === 'undefined' ? 1 : window.innerHeight / 1080;
@@ -39,33 +42,76 @@ function Photo({ person, className }: { person: InsertPerson; className: string 
   return <Headshot className={className} url={person.headshotUrl} fallbackUrl={person.headshotFallbackUrl} logo={person.position === 'DEF'} nflTeam={person.nflTeam} name={person.name} />;
 }
 
-function Frame({ colors, kicker, word, children }: { colors: [string, string]; kicker: ReactNode; word: string; children: ReactNode }) {
+/** Großes Wort, Buchstabe für Buchstabe: fällt von oben ein, beim Szenenwechsel unten raus (Sketch v17). */
+function Word({ text, delay }: { text: string; delay: number }) {
+  const exit = insertExit(usePresenceData() as InsertExit | undefined);
   return (
-    <motion.div
-      className="ls-sc"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.25, ease: EXIT_IN } }}
-      transition={{ duration: 0.25 }}
-    >
+    <div className="ls-sc-word" aria-label={text}>
+      {[...text].map((letter, index) => (
+        <motion.span
+          key={`${index}-${letter}`}
+          aria-hidden
+          className="ls-sc-letter"
+          initial={{ opacity: 0, transform: 'translateY(-70px) rotate(-6deg)' }}
+          animate={{ opacity: 1, transform: 'translateY(0px) rotate(0deg)' }}
+          exit={exit === 'swap' ? { opacity: 0, transform: 'translateY(60px) rotate(6deg)', transition: { duration: 0.26, delay: index * 0.014, ease: EXIT_IN } } : undefined}
+          transition={{ delay: delay + index * 0.022, duration: 0.44, ease: SNAP }}
+        >
+          {letter === ' ' ? '\u00a0' : letter}
+        </motion.span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Rahmen aller Szenen. entrance swap: Bänder schieben sich über die alte Szene, Hintergrund erst danach
+ * (die alte fällt sichtbar weg). Exit je nach Übergang: out = ausblenden, swap = Wort fällt raus, Inhalt
+ * gleitet weg, cover = verschwindet unter Platte/Stinger.
+ */
+function Frame({ colors, kicker, word, children, entrance }: { colors: [string, string]; kicker: ReactNode; word: string; children: ReactNode; entrance: InsertEntrance }) {
+  const exit = insertExit(usePresenceData() as InsertExit | undefined);
+  const swapIn = entrance === 'swap';
+  const base = swapIn ? 0.38 : 0.15;
+  const rootExit =
+    exit === 'cover'
+      ? { opacity: 0, transition: { duration: 0, delay: 0.38 } }
+      : exit === 'swap'
+        ? { opacity: [1, 1, 0], transition: { duration: 0.6, times: [0, 0.95, 1] } }
+        : { opacity: 0, transition: { duration: 0.25, ease: EXIT_IN } };
+  return (
+    <motion.div className="ls-sc" initial={{ opacity: swapIn ? 1 : 0 }} animate={{ opacity: 1 }} exit={rootExit} transition={{ duration: 0.25 }}>
+      <motion.span className="ls-sc-bg" initial={{ opacity: swapIn ? 0 : 1 }} animate={{ opacity: 1 }} transition={{ delay: swapIn ? 0.32 : 0, duration: 0.12 }} />
       {[colors[0], colors[1], null].map((color, index) => (
         <motion.span
           key={index}
           className={`ls-sc-band is-${index}`}
           style={color ? { background: color } : undefined}
-          initial={{ transform: 'skewX(-14deg) translateX(110%)' }}
+          initial={{ transform: `skewX(-14deg) translateX(${swapIn ? 130 : 110}%)` }}
           animate={{ transform: 'skewX(-14deg) translateX(0%)' }}
-          transition={{ delay: 0.06 + index * 0.06, duration: 0.6, ease: OUT }}
+          transition={{ delay: (swapIn ? 0 : 0.06) + index * (swapIn ? 0.05 : 0.06), duration: swapIn ? 0.52 : 0.6, ease: OUT }}
         />
       ))}
       <div className="ls-sc-stage">
-        <Reveal delay={0.3} y={0} className="ls-sc-kicker">
+        <motion.div
+          className="ls-sc-kicker"
+          initial={{ opacity: 0, transform: swapIn ? 'translateX(40px)' : 'translateX(0px)' }}
+          animate={{ opacity: 1, transform: 'translateX(0px)' }}
+          exit={exit === 'swap' ? { opacity: 0, transition: { duration: 0.2, ease: EXIT_IN } } : undefined}
+          transition={{ delay: swapIn ? 0.38 : 0.3, duration: 0.36, ease: OUT }}
+        >
           {kicker}
-        </Reveal>
-        <Reveal delay={0.15} y={16} className="ls-sc-word">
-          {word}
-        </Reveal>
-        <div className="ls-sc-content">{children}</div>
+        </motion.div>
+        <Word text={word} delay={base} />
+        <motion.div
+          className="ls-sc-content"
+          initial={swapIn ? { opacity: 0, transform: 'translateX(100px)' } : false}
+          animate={{ opacity: 1, transform: 'translateX(0px)' }}
+          exit={exit === 'swap' ? { opacity: 0, transform: 'translateX(-80px)', transition: { duration: 0.3, ease: EXIT_IN } } : undefined}
+          transition={{ delay: swapIn ? 0.54 : 0, duration: 0.48, ease: OUT }}
+        >
+          {children}
+        </motion.div>
       </div>
     </motion.div>
   );
@@ -91,10 +137,10 @@ function Cause({ cause, delay }: { cause: SceneCause; delay: number }) {
   );
 }
 
-function Swing({ scene }: { scene: Extract<SceneContent, { kind: 'swing' }> }) {
+function Swing({ scene, entrance }: { entrance: InsertEntrance; scene: Extract<SceneContent, { kind: 'swing' }> }) {
   const { gainer, other } = scene;
   return (
-    <Frame colors={[gainer.accent, other.accent]} kicker={<Kicker team={gainer} text={`${gainer.ownerName} · ${gainer.teamName}`} />} word={`${gainer.ownerName} dreht es`}>
+    <Frame entrance={entrance} colors={[gainer.accent, other.accent]} kicker={<Kicker team={gainer} text={`${gainer.ownerName} · ${gainer.teamName}`} />} word={`${gainer.ownerName} dreht es`}>
       <div className="ls-sc-sw-ends">
         <Reveal delay={0.4} className="ls-sc-sw-end is-loser">
           <Avatar team={other} className="ls-sc-sw-avatar" />
@@ -130,7 +176,7 @@ function Swing({ scene }: { scene: Extract<SceneContent, { kind: 'swing' }> }) {
   );
 }
 
-function Lead({ scene }: { scene: Extract<SceneContent, { kind: 'lead' }> }) {
+function Lead({ scene, entrance }: { entrance: InsertEntrance; scene: Extract<SceneContent, { kind: 'lead' }> }) {
   const reduce = useReducedMotionConfig();
   const { leader, trailer } = scene;
   const max = Math.max(...scene.to, ...scene.from) * 1.08 || 1;
@@ -163,6 +209,7 @@ function Lead({ scene }: { scene: Extract<SceneContent, { kind: 'lead' }> }) {
   const leaderWasAhead = scene.from[0] > scene.from[1];
   return (
     <Frame
+      entrance={entrance}
       colors={[leader.accent, trailer.accent]}
       kicker={<Kicker team={leader} text={`${leader.ownerName} · ${scene.flipCount}. Wechsel heute`} />}
       word="Führungswechsel"
@@ -176,12 +223,12 @@ function Lead({ scene }: { scene: Extract<SceneContent, { kind: 'lead' }> }) {
   );
 }
 
-function Decided({ scene }: { scene: Extract<SceneContent, { kind: 'decided' }> }) {
+function Decided({ scene, entrance }: { entrance: InsertEntrance; scene: Extract<SceneContent, { kind: 'decided' }> }) {
   const { leader, trailer } = scene;
   const max = Math.max(leader.points, scene.best) * 1.14 || 1;
   const part = (value: number) => value / max;
   return (
-    <Frame colors={[leader.accent, trailer.accent]} kicker={<Kicker team={leader} text={`${leader.ownerName} · ${leader.teamName}`} />} word="Vorentscheidung">
+    <Frame entrance={entrance} colors={[leader.accent, trailer.accent]} kicker={<Kicker team={leader} text={`${leader.ownerName} · ${leader.teamName}`} />} word="Vorentscheidung">
       <Reveal delay={0.4} className="ls-sc-score">
         <span className="ls-sc-score-lead">{formatPoints(leader.points)}</span>
         <span className="ls-sc-score-sep">:</span>
@@ -216,53 +263,96 @@ function Decided({ scene }: { scene: Extract<SceneContent, { kind: 'decided' }> 
   );
 }
 
-const PLAYOFF_WORD = { in: 'Rein in die Playoffs', out: 'Raus aus den Playoffs', clinched: 'Playoffs sicher', eliminated: 'Playoffs vorbei' } as const;
+/** Owner 2026-11-28 (FEEDBACK-1 L2): langsam genug, um jeden Platzwechsel zu verfolgen. */
+const PO_ROW = 100;
+const PO_LIFT = 0.45;
+const PO_TRAVEL = 2.0;
+const PO_SHIFT = 1.4;
+const PO_STAGGER = 0.16;
+const PO_FALLER_DELAY = 0.3;
 
-function Playoff({ scene }: { scene: Extract<SceneContent, { kind: 'playoff' }> }) {
+function Playoff({ scene, entrance }: { scene: Extract<SceneContent, { kind: 'playoff' }>; entrance: InsertEntrance }) {
   const reduce = useReducedMotionConfig();
-  const firstSeed = Math.min(...scene.rows.map((row) => row.seedAfter));
-  const rowHeight = 100;
-  const cutIndex = scene.cutAfterSeed - firstSeed + 1;
+  // Erst die alte Reihenfolge zeigen, ab BEAT die neue; spätere Wechsel im selben Moment sortieren live um.
+  const [settled, setSettled] = useState(reduce ?? false);
+  useEffect(() => {
+    if (settled) return;
+    const timer = window.setTimeout(() => setSettled(true), BEAT * 1000);
+    return () => window.clearTimeout(timer);
+  }, [settled]);
+  const seatOf = (row: (typeof scene.rows)[number]) => (settled ? row.seedAfter : row.seedBefore);
+  const seats = scene.rows.flatMap((row) => [row.seedBefore, row.seedAfter]);
+  const firstSeed = Math.min(...seats);
+  const visibleRows = Math.min(8, Math.max(...seats) - firstSeed + 1);
+  const moverIds = new Map(scene.movers.map((mover) => [mover.team.rosterId, mover.direction]));
+  const orderKey = scene.rows.map((row) => `${row.rosterId}:${seatOf(row)}`).join(',');
+  const cutTop = (scene.cutAfterSeed - firstSeed + 1) * PO_ROW - 4;
   return (
-    <Frame colors={[scene.team.accent, '#f4f6fb']} kicker={<Kicker team={scene.team} text={`${scene.team.ownerName} · ${scene.team.teamName}`} />} word={PLAYOFF_WORD[scene.change]}>
+    <Frame entrance={entrance} colors={[scene.team.accent, '#f4f6fb']} kicker={<Kicker team={scene.team} text={scene.kicker} />} word={scene.word}>
       <div className="ls-sc-po">
-        <Reveal delay={0.4} className="ls-sc-po-hero">
-          <Avatar team={scene.team} className="ls-sc-po-avatar" />
-          <div className="ls-sc-po-seed">
-            Platz <AnimatedNumber className="ls-sc-po-seed-no" value={scene.seedTo} from={scene.seedFrom} decimals={0} delay={BEAT} duration={0.9} />
-          </div>
+        <Reveal delay={0.4} className="ls-sc-po-movers">
+          {scene.movers.map((mover) => (
+            <div key={mover.team.rosterId} className={`ls-sc-po-mover is-${mover.direction}`}>
+              <Avatar team={mover.team} className="ls-sc-po-avatar" />
+              <div className="ls-sc-po-move">
+                <span className="ls-sc-po-arrow">{mover.direction === 'up' ? '↗' : '↘'}</span>
+                <AnimatedNumber className="ls-sc-po-seed-no" value={settled ? mover.seedTo : mover.seedFrom} from={mover.seedFrom} decimals={0} duration={PO_TRAVEL} delay={PO_LIFT} />
+                <small>{mover.label}</small>
+              </div>
+            </div>
+          ))}
           <div className="ls-sc-po-note">Linie = Top {scene.cutAfterSeed}</div>
         </Reveal>
-        <div className="ls-sc-po-rows" style={{ height: `calc(var(--u) * ${scene.rows.length * rowHeight})` }}>
+        <div className="ls-sc-po-rows" style={{ height: `calc(var(--u) * ${visibleRows * PO_ROW})` }}>
           {scene.rows.map((row, index) => {
+            const direction = moverIds.get(row.rosterId);
             const moved = row.seedBefore !== row.seedAfter;
+            const delta = row.seedBefore - row.seedAfter;
+            const travel = direction
+              ? { duration: PO_LIFT + PO_TRAVEL, delay: direction === 'down' ? PO_FALLER_DELAY : 0, ease: IN_OUT }
+              : { duration: PO_SHIFT, delay: PO_LIFT + 0.2 + Math.abs(delta) * PO_STAGGER, ease: IN_OUT };
             return (
               <motion.div
                 key={row.rosterId}
-                className={`ls-sc-po-row ${row.rosterId === scene.team.rosterId ? 'is-hero' : ''}`}
-                style={{ top: `calc(var(--u) * ${(row.seedAfter - firstSeed) * rowHeight})` }}
-                initial={{ opacity: 0, transform: `translateY(${(row.seedBefore - row.seedAfter) * rowHeight * unit()}px)` }}
-                animate={{ opacity: 1, transform: 'translateY(0px)' }}
-                transition={{
-                  opacity: { delay: 0.45 + index * 0.05, duration: 0.35 },
-                  transform: { delay: reduce || !moved ? 0 : BEAT + (row.rosterId === scene.team.rosterId ? 0 : 0.15), duration: moved ? 0.9 : 0, ease: OUT },
-                }}
+                layout={!reduce}
+                className={`ls-sc-po-row ${direction === 'up' ? 'is-climber' : direction === 'down' ? 'is-faller' : ''}`}
+                style={{ top: `calc(var(--u) * ${(seatOf(row) - firstSeed) * PO_ROW})` }}
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ opacity: { delay: 0.45 + index * 0.05, duration: 0.35 }, layout: travel }}
               >
-                <span className="ls-sc-po-no">
-                  <AnimatedNumber value={row.seedAfter} from={row.seedBefore} decimals={0} delay={BEAT + 0.3} duration={0.4} />
-                </span>
-                <TeamAvatar className="ls-sc-po-row-avatar" name={row.teamName} imageUrl={row.avatarUrl} accent={row.accent} />
-                <span className="ls-ellipsis">{row.teamName}</span>
-                <span className="ls-sc-po-rec">{row.record}</span>
+                {/* Mover hebt sich vor der Wanderung an (Lift), Faller duckt sich. */}
+                <motion.span
+                  key={orderKey}
+                  className="ls-sc-po-lift"
+                  initial={{ transform: 'scale(1)' }}
+                  animate={direction && settled && moved ? { transform: ['scale(1)', `scale(${direction === 'up' ? 1.04 : 0.97})`, `scale(${direction === 'up' ? 1.04 : 0.97})`, 'scale(1)'] } : { transform: 'scale(1)' }}
+                  transition={{ duration: PO_LIFT + PO_TRAVEL, times: [0, PO_LIFT / (PO_LIFT + PO_TRAVEL), 0.92, 1], delay: direction === 'down' ? PO_FALLER_DELAY : 0 }}
+                >
+                  {/* Platznummer rollt erst mitten in der Wanderung um, nicht schon beim Anheben. */}
+                  <AnimatedNumber className="ls-sc-po-no" value={seatOf(row)} from={row.seedBefore} decimals={0} delay={PO_LIFT + PO_TRAVEL * 0.55} duration={0.3} />
+                  <TeamAvatar className="ls-sc-po-row-avatar" name={row.teamName} imageUrl={row.avatarUrl} accent={row.accent} />
+                  <span className="ls-ellipsis">{row.teamName}</span>
+                  <span className="ls-sc-po-rec">{row.record}</span>
+                  <motion.span
+                    className={`ls-sc-po-delta ${delta > 0 ? 'is-up' : 'is-down'}`}
+                    initial={{ opacity: 0, transform: 'scale(1.8)' }}
+                    animate={settled && delta !== 0 ? { opacity: 1, transform: 'scale(1)' } : { opacity: 0, transform: 'scale(1.8)' }}
+                    transition={{ delay: PO_LIFT + PO_TRAVEL - 0.1, duration: 0.42, ease: SNAP }}
+                  >
+                    {delta !== 0 && `${delta > 0 ? '▲' : '▼'}${Math.abs(delta)}`}
+                  </motion.span>
+                </motion.span>
               </motion.div>
             );
           })}
           <motion.span
+            key={orderKey}
             className="ls-sc-po-cut"
-            style={{ top: `calc(var(--u) * ${cutIndex * rowHeight - 4})` }}
-            initial={{ transform: 'scaleX(0)' }}
-            animate={{ transform: 'scaleX(1)' }}
-            transition={{ delay: 0.7, duration: 0.5, ease: OUT }}
+            style={{ top: `calc(var(--u) * ${cutTop})` }}
+            initial={{ transform: settled ? 'scaleX(1) scaleY(1)' : 'scaleX(0) scaleY(1)' }}
+            animate={settled ? { transform: ['scaleX(1) scaleY(1)', 'scaleX(1) scaleY(3)', 'scaleX(1) scaleY(1)'] } : { transform: 'scaleX(1) scaleY(1)' }}
+            transition={settled ? { delay: PO_LIFT + PO_TRAVEL * 0.45, duration: 0.52 } : { delay: 0.7, duration: 0.5, ease: OUT }}
           />
         </div>
       </div>
@@ -274,10 +364,10 @@ const BIG_PLAY_WORD = { LONG_PLAY: 'Big Play', INT: 'Interception', FUMBLE_LOST:
 const END_ZONE = 8.33;
 const yardX = (yard: number) => END_ZONE + yard * ((100 - 2 * END_ZONE) / 100);
 
-function BigPlay({ scene }: { scene: Extract<SceneContent, { kind: 'bigPlay' }> }) {
+function BigPlay({ scene, entrance }: { entrance: InsertEntrance; scene: Extract<SceneContent, { kind: 'bigPlay' }> }) {
   const { person, team, run } = scene;
   return (
-    <Frame colors={scene.teamColors} kicker={<Kicker team={null} text={[scene.nflTeam, BIG_PLAY_WORD[scene.playKind]].filter(Boolean).join(' · ')} />} word={BIG_PLAY_WORD[scene.playKind]}>
+    <Frame entrance={entrance} colors={scene.teamColors} kicker={<Kicker team={null} text={[scene.nflTeam, BIG_PLAY_WORD[scene.playKind]].filter(Boolean).join(' · ')} />} word={BIG_PLAY_WORD[scene.playKind]}>
       <Reveal delay={0.35} className="ls-sc-bp">
         {person && <Photo person={person} className="ls-sc-bp-photo" />}
         <div>
@@ -331,17 +421,17 @@ function BigPlay({ scene }: { scene: Extract<SceneContent, { kind: 'bigPlay' }> 
   );
 }
 
-export function SceneInsert({ scene }: { scene: SceneContent }) {
+export function SceneInsert({ scene, entrance = 'fresh' }: { scene: SceneContent; entrance?: InsertEntrance }) {
   switch (scene.kind) {
     case 'swing':
-      return <Swing scene={scene} />;
+      return <Swing scene={scene} entrance={entrance} />;
     case 'lead':
-      return <Lead scene={scene} />;
+      return <Lead scene={scene} entrance={entrance} />;
     case 'decided':
-      return <Decided scene={scene} />;
+      return <Decided scene={scene} entrance={entrance} />;
     case 'playoff':
-      return <Playoff scene={scene} />;
+      return <Playoff scene={scene} entrance={entrance} />;
     case 'bigPlay':
-      return <BigPlay scene={scene} />;
+      return <BigPlay scene={scene} entrance={entrance} />;
   }
 }

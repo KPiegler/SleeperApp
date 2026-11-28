@@ -30,6 +30,8 @@ export interface LiveFeed {
    * `stats` = Sleeper-Matchups/Stats neu abfragen, `plays` = Spielgeschehen (ESPN) neu abfragen.
    */
   subscribe?(listener: (change: FeedChange) => void): () => void;
+  /** Optional: true, solange Push-Daten in Echtzeit kommen (Sleeper-Socket verbunden). */
+  realtime?(): boolean;
 }
 
 export type FeedChange = 'stats' | 'plays';

@@ -4,6 +4,7 @@ import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import type { MeanVariance } from '../../lib/winProbability';
 import { createDetectorContext } from '../events/context';
 import { createEngineState, detectPlayEvents, detectSnapshotEvents } from '../events/detectors';
+import { MomentQueue } from '../events/queue';
 import type { DetectorSettings } from '../events/detectors';
 import { processSummaryPlays } from '../events/playProcessing';
 import { buildSnapshot } from '../events/snapshot';
@@ -22,7 +23,30 @@ export interface AlertReport {
   byHour: Array<{ hour: number; label: string; count: number }>;
   /** Dichtestes 10-Minuten-Fenster. */
   peak: { start: number; label: string; count: number } | null;
+  /** Einblendungen mit smarten Alerts (ein Moment = eine Einblendung), gleiche Feed-Zeitachse. */
+  inserts: number;
   events: LiveEvent[];
+}
+
+/** Ohne Echtzeit-Daten (Simulation pollt): großes Fenster wie live ohne Socket. */
+const REPORT_WINDOW_MS = 30_000;
+
+/** Wie viele Einblendungen die Ereignisse mit smarten Alerts ergeben (Feed-Zeit statt Echtzeit). */
+export function countInserts(events: LiveEvent[], windowMs = REPORT_WINDOW_MS): number {
+  const queue = new MomentQueue({ minGapMs: 0, maxWaitMs: Infinity, maxWaiting: Infinity, maxChips: 2, windowMs, smart: true });
+  let inserts = 0;
+  for (const event of [...events].sort((first, second) => first.occurredAt - second.occurredAt)) {
+    // Läuft schon ein Moment länger als das Fenster, ist er vorbei: der nächste kommt dran.
+    const active = queue.getActive();
+    if (active && event.occurredAt - active.openedAt > windowMs) queue.finishActive(event.occurredAt);
+    queue.enqueue([event], event.occurredAt);
+    if (!queue.getActive() && queue.next(event.occurredAt)) inserts += 1;
+  }
+  while (queue.getActive() || queue.pending().length) {
+    queue.finishActive(Infinity);
+    if (queue.next(Infinity, { handoff: true })) inserts += 1;
+  }
+  return inserts;
 }
 
 const PEAK_WINDOW_MS = 10 * 60 * 1000;
@@ -134,6 +158,7 @@ export async function runAlertReport({
     byType,
     byHour: [...hours.entries()].sort(([a], [b]) => a - b).map(([hour, count]) => ({ hour, label: timeLabel(hour), count })),
     peak,
+    inserts: countInserts(events),
     events: sorted,
   };
 }

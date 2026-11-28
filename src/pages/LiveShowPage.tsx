@@ -49,10 +49,11 @@ export function LiveShowPage() {
 
   useEffect(() => {
     if (!started || !activeInsert || muted) return;
-    playInsertSound(activeInsert, ownerMedia.get(activeInsert.rosterIds[0])?.soundUrl ?? null);
-    // Nur beim Start eines neuen Inserts.
+    const headline = activeInsert.headline;
+    playInsertSound(headline, ownerMedia.get(headline.rosterIds[0])?.soundUrl ?? null);
+    // Nur bei neuer Schlagzeile (neuer Moment oder Upgrade, z.B. TD übernimmt), nicht bei jedem Chip.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeInsert?.id, started]);
+  }, [activeInsert?.headline.id, started]);
 
   useEffect(() => {
     if (!model?.dayFinished || recapShownRef.current || !isEnabled('recapShow') || phase !== 'live' || activeInsert) return;

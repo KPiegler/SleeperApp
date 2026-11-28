@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { motion, useReducedMotionConfig } from 'motion/react';
+import { motion, usePresenceData, useReducedMotionConfig } from 'motion/react';
 import type { LiveEvent } from '../../events/types';
 import { AnimatedNumber } from '../AnimatedNumber';
 import { formatPoints, normalizeProbability } from '../format';
@@ -7,6 +7,7 @@ import { ShowIcon } from '../icons';
 import { IDENTITY_EASE } from '../identity';
 import { Headshot, NflLogo, TeamAvatar } from '../media';
 import type { InsertContent } from './insertContent';
+import { insertExit, type InsertExit } from './insertMotion';
 
 const EASE_IN: [number, number, number, number] = [0.7, 0, 0.84, 0];
 const SEMICIRCLE = 'M 10 60 A 50 50 0 0 1 110 60';
@@ -155,6 +156,7 @@ function Media({ content }: { content: InsertContent }) {
  */
 export function PanelInsert({ event, content, durationSec }: { event: LiveEvent; content: InsertContent; durationSec: number }) {
   const reduce = useReducedMotionConfig() ?? false;
+  const exitKind = insertExit(usePresenceData() as InsertExit | undefined);
   const style = {
     '--pi-primary': content.primary,
     '--pi-secondary': content.secondary,
@@ -180,9 +182,13 @@ export function PanelInsert({ event, content, durationSec }: { event: LiveEvent;
         initial={reduce ? { opacity: 0 } : { opacity: 0, transform: 'translateY(8%)' }}
         animate={reduce ? { opacity: 1 } : { opacity: 1, transform: 'translateY(0%)' }}
         exit={
-          reduce
-            ? { opacity: 0, transition: { duration: 0.3 } }
-            : { clipPath: ['inset(0 0% 0 0)', 'inset(0 100% 0 0)'], transition: { duration: 0.4, ease: EASE_IN } }
+          exitKind === 'cover'
+            ? { opacity: 0, transition: { duration: 0, delay: 0.38 } }
+            : reduce
+              ? { opacity: 0, transition: { duration: 0.3 } }
+              : exitKind === 'swap'
+                ? { opacity: 0, transform: 'translateY(-12%)', transition: { duration: 0.26, ease: EASE_IN } }
+                : { clipPath: ['inset(0 0% 0 0)', 'inset(0 100% 0 0)'], transition: { duration: 0.4, ease: EASE_IN } }
         }
         transition={{ duration: 0.4, ease: IDENTITY_EASE }}
       >
