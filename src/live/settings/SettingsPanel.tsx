@@ -24,7 +24,7 @@ export interface SettingsPanelProps {
 
 type StatusMessage = { tone: 'ok' | 'error'; text: string };
 
-const CATEGORY_ORDER: FeatureCategory[] = ['alerts', 'storylines', 'sound', 'motion', 'layout', 'simulation'];
+const CATEGORY_ORDER: FeatureCategory[] = ['alerts', 'storylines', 'sound', 'motion', 'layout', 'data', 'simulation'];
 const FEATURE_LIST: readonly FeatureDefinition[] = FEATURES;
 const MEDIA_SECTION_ID = 'wps-teams-medien';
 const BACKUP_SECTION_ID = 'wps-backup';

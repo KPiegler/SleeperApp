@@ -240,12 +240,16 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     };
     tick();
     const id = setInterval(tick, feed.pollIntervals.sleeperMs);
+    const unsubscribe = feed.subscribe?.((change) => {
+      if (change === 'stats') tick();
+    });
     const onOnline = () => tick();
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onOnline);
     return () => {
       cancelled = true;
       clearInterval(id);
+      unsubscribe?.();
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onOnline);
     };
@@ -318,10 +322,14 @@ export function useLiveShow(feed: LiveFeed, feedWeek: FeedWeek | null): LiveShow
     };
     tick();
     const id = setInterval(tick, feed.pollIntervals.espnMs);
+    const unsubscribe = feed.subscribe?.((change) => {
+      if (change === 'plays') tick();
+    });
     window.addEventListener('online', tick);
     return () => {
       cancelled = true;
       clearInterval(id);
+      unsubscribe?.();
       window.removeEventListener('online', tick);
     };
   }, [feed, league, feedWeek, buildContext, enqueue, persist]);
