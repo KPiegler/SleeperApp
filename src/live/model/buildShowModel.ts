@@ -280,6 +280,9 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
     games,
     standings,
     playoffTeams: league.settings.playoff_teams ?? 6,
+    // Gleiche Regel wie seasonContext.isFinalRegularWeek.
+    finalRegularWeek: input.week === (league.settings.playoff_week_start ?? 15) - 1,
+    baseStandings: input.baseStandings,
     recentEvents: input.recentEvents,
     status: input.status,
     dayFinished: allGamesOver && matchups.length > 0 && matchups.every((m) => m.finished),

@@ -656,6 +656,9 @@ export function createMockShowModel(overrides: Partial<ShowModel> = {}): ShowMod
     games,
     standings: buildStandings(matchups),
     playoffTeams: 6,
+    // Week 14 bei Playoff-Start 15 = letzter Hauptrunden-Spieltag (wie der reale 13. Dezember).
+    finalRegularWeek: true,
+    baseStandings: STANDINGS_SEED.map(([rosterId, wins, losses, pointsFor]) => ({ rosterId, wins, losses, ties: 0, pointsFor })),
     recentEvents: events,
     status: { source: 'sim', lastUpdated: MOCK_NOW - 8_000, stale: false, now: MOCK_NOW },
     dayFinished: false,

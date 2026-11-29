@@ -4,8 +4,26 @@ import { computeStreaks, type TeamStreak } from '../../../lib/streaks';
 import { formatPercent, formatProjection } from '../format';
 import type { ShowMatchup, ShowModel, ShowSide } from '../model';
 import { duelsBetween, type DuelGame, type LeagueHistory } from './leagueHistory';
+import { computeFinalWeekStakes, playoffByeCount, type TeamStakes } from './playoffStakes';
 
-export type OpponentMoodKind = 'top' | 'cellar' | 'giant' | 'bubble' | 'rivals' | 'revenge' | 'first' | 'duel';
+export type OpponentMoodKind =
+  | 'decider'
+  | 'bye'
+  | 'spoiler'
+  | 'matchball'
+  | 'allIn'
+  | 'double'
+  | 'honour'
+  | 'top'
+  | 'cellar'
+  | 'giant'
+  | 'bubble'
+  | 'rivals'
+  | 'revenge'
+  | 'openScore'
+  | 'rematch'
+  | 'first'
+  | 'duel';
 /** Einmal-Effekt der Stimmung im Face-off (siehe OpponentView). */
 export type OpponentEffect = 'beams' | 'thud' | 'giant' | 'clash' | 'crack' | 'none';
 
@@ -21,6 +39,8 @@ export interface TapeRow {
   sub: string | null;
   values: [string, string];
   lead: 0 | 1 | null;
+  /** Werte sind Wörter (Playoff-Lage) statt Zahlen: kleiner gesetzt. */
+  text?: boolean;
 }
 
 export interface OpponentFact {
@@ -44,12 +64,21 @@ export interface OpponentCard {
 }
 
 const EFFECT: Record<OpponentMoodKind, OpponentEffect> = {
+  decider: 'clash',
+  bye: 'beams',
+  spoiler: 'crack',
+  matchball: 'beams',
+  allIn: 'clash',
+  double: 'beams',
+  honour: 'none',
   top: 'beams',
   bubble: 'beams',
   cellar: 'thud',
   giant: 'giant',
   rivals: 'clash',
   revenge: 'crack',
+  openScore: 'clash',
+  rematch: 'none',
   first: 'none',
   duel: 'none',
 };
@@ -59,21 +88,36 @@ const GIANT_EDGE = 0.25;
 const RIVALS_MIN_DUELS = 6;
 const CLOSE_DUEL_POINTS = 3;
 const DOMINANCE_WINDOW = 5;
+/** Revanche nur nach knapper Niederlage im letzten Duell; deutlicher = Rückspiel. */
+const REVENGE_MAX_MARGIN = 20;
+
+const PLAYOFF_LABEL: Record<TeamStakes['playoffs'], string> = { clinched: 'Sicher drin', winAndIn: 'Sieg = drin', needsHelp: 'Braucht Hilfe', eliminated: 'Raus' };
+const BYE_LABEL: Partial<Record<TeamStakes['bye'], string>> = { clinched: 'Freilos sicher', winForBye: 'Sieg = Freilos', possible: 'Freilos möglich' };
 
 const lead = (first: number, second: number): 0 | 1 | null => (first > second ? 0 : second > first ? 1 : null);
 const record = (side: ShowSide) => side.record.replace('-', '–');
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 interface SeasonContext {
+  /** Playoff-Lage je Roster am letzten Hauptrunden-Spieltag, sonst null. */
+  stakes: Map<number, TeamStakes> | null;
   facts: ReturnType<typeof computeFunFacts> | null;
   benchLeader: { rosterId: number; total: number } | null;
   streaks: Map<number, TeamStreak>;
 }
 
-function seasonContext(history: LeagueHistory | null): SeasonContext {
-  if (!history || history.current.weeks.length === 0) return { facts: null, benchLeader: null, streaks: new Map() };
+function finalWeekStakes(model: ShowModel): Map<number, TeamStakes> | null {
+  if (!model.finalRegularWeek || model.baseStandings.length === 0) return null;
+  const pairings = model.matchups.flatMap((matchup): Array<[number, number]> => (matchup.sides[1] ? [[matchup.sides[0].rosterId, matchup.sides[1].rosterId]] : []));
+  return computeFinalWeekStakes(model.baseStandings, pairings, model.playoffTeams);
+}
+
+function seasonContext(model: ShowModel, history: LeagueHistory | null): SeasonContext {
+  const stakes = finalWeekStakes(model);
+  if (!history || history.current.weeks.length === 0) return { stakes, facts: null, benchLeader: null, streaks: new Map() };
   const { weeks, matchupsByWeek } = history.current;
   return {
+    stakes,
     facts: computeFunFacts(weeks, matchupsByWeek),
     benchLeader: benchWasteTotals(weeks, matchupsByWeek).find((entry) => entry.total > 0) ?? null,
     streaks: new Map(computeStreaks(weeks, matchupsByWeek).map((streak) => [streak.rosterId, streak])),
@@ -84,41 +128,108 @@ function wins(duels: DuelGame[]): [number, number] {
   return duels.reduce<[number, number]>(([first, second], duel) => [first + (duel.points[0] > duel.points[1] ? 1 : 0), second + (duel.points[1] > duel.points[0] ? 1 : 0)], [0, 0]);
 }
 
-function chooseMood(model: ShowModel, matchup: ShowMatchup, sides: [ShowSide, ShowSide], seeds: [number | null, number | null], duels: DuelGame[], currentSeason: string | null): OpponentMood {
+function cellarMood(model: ShowModel, seeds: [number | null, number | null]): OpponentMood | null {
   const teamCount = model.standings.length;
   const [seedA, seedB] = seeds;
+  if (seedA == null || seedB == null || teamCount < 6) return null;
+  const [better, worse] = seedA < seedB ? [seedA, seedB] : [seedB, seedA];
+  if (better <= teamCount - 3) return null;
+  const reason = worse === teamCount ? `Platz ${better} gegen Platz ${worse} · wer verliert, trägt die Rote Laterne` : `Platz ${better} gegen Platz ${worse} im Tabellenkeller`;
+  return { kind: 'cellar', title: 'Kellerduell', reason };
+}
+
+/** Letzter Hauptrunden-Spieltag: was für die Playoffs auf dem Spiel steht (null = nichts Besonderes). */
+function stakesMood(model: ShowModel, sides: [ShowSide, ShowSide], seeds: [number | null, number | null], stakes: [TeamStakes, TeamStakes]): OpponentMood | null {
   const [first, second] = sides;
+  const [stakeA, stakeB] = stakes;
+  const alive = (stake: TeamStakes) => stake.playoffs === 'winAndIn' || stake.playoffs === 'needsHelp';
+  if (stakeA.playoffs === 'eliminated' && stakeB.playoffs === 'eliminated') {
+    return cellarMood(model, seeds) ?? { kind: 'honour', title: 'Ehrenrunde', reason: 'Beide sind raus – es geht um die Ehre' };
+  }
+  if (stakeA.playoffs === 'winAndIn' && stakeB.playoffs === 'winAndIn') return { kind: 'decider', title: 'Playoff-Endspiel', reason: 'Wer gewinnt, ist in den Playoffs' };
+  const byeChance = (stake: TeamStakes) => stake.bye === 'winForBye' || stake.bye === 'possible';
+  if (byeChance(stakeA) && byeChance(stakeB)) {
+    const [seedA, seedB] = seeds;
+    const byes = playoffByeCount(model.playoffTeams);
+    const place = seedA != null && seedB != null ? `Platz ${seedA} gegen Platz ${seedB} · ` : '';
+    return { kind: 'bye', title: 'Kampf ums Freilos', reason: `${place}die ersten ${byes} überspringen Runde 1` };
+  }
+  for (const [team, stake, other, otherStake] of [[first, stakeA, second, stakeB], [second, stakeB, first, stakeA]] as const) {
+    if (otherStake.playoffs === 'eliminated' && alive(stake)) return { kind: 'spoiler', title: 'Spielverderber', reason: `${other.ownerName} ist raus, kann ${team.ownerName} aber die Playoffs vermiesen` };
+  }
+  for (const [team, stake, otherStake] of [[first, stakeA, stakeB], [second, stakeB, stakeA]] as const) {
+    if (stake.playoffs === 'winAndIn' && otherStake.playoffs === 'clinched') return { kind: 'matchball', title: 'Matchball', reason: `Mit einem Sieg ist ${team.ownerName} sicher in den Playoffs` };
+  }
+  if (alive(stakeA) && alive(stakeB)) return { kind: 'allIn', title: 'Alles oder nichts', reason: 'Beide brauchen den Sieg für die Playoffs' };
+  for (const [team, stake, other, otherStake] of [[first, stakeA, second, stakeB], [second, stakeB, first, stakeA]] as const) {
+    if (byeChance(stake) && alive(otherStake)) {
+      const byePart = stake.bye === 'winForBye' ? `Sieg = Freilos für ${team.ownerName}` : `Freilos-Chance für ${team.ownerName}`;
+      const playoffPart = otherStake.playoffs === 'winAndIn' ? `Sieg = Playoffs für ${other.ownerName}` : `Playoff-Chance für ${other.ownerName}`;
+      return { kind: 'double', title: 'Doppelt brisant', reason: `${byePart} · ${playoffPart}` };
+    }
+  }
+  for (const [team, stake] of [[first, stakeA], [second, stakeB]] as const) {
+    if (stake.playoffs === 'needsHelp') return { kind: 'allIn', title: 'Alles oder nichts', reason: `${team.ownerName} braucht einen Sieg und Schützenhilfe` };
+  }
+  for (const [team, stake] of [[first, stakeA], [second, stakeB]] as const) {
+    if (stake.bye === 'winForBye') return { kind: 'bye', title: 'Kampf ums Freilos', reason: `Mit einem Sieg holt ${team.ownerName} das Freilos` };
+  }
+  return null;
+}
+
+function chooseMood(
+  model: ShowModel,
+  matchup: ShowMatchup,
+  sides: [ShowSide, ShowSide],
+  seeds: [number | null, number | null],
+  duels: DuelGame[],
+  currentSeason: string | null,
+  stakes: [TeamStakes, TeamStakes] | null,
+): OpponentMood {
+  const [seedA, seedB] = seeds;
+  const [first, second] = sides;
+  const atStake = stakes ? stakesMood(model, sides, seeds, stakes) : null;
+  if (atStake) return atStake;
   if (seedA != null && seedB != null) {
     const [better, worse] = seedA < seedB ? [seedA, seedB] : [seedB, seedA];
     if (worse <= 2) return { kind: 'top', title: 'Spitzenspiel', reason: `Platz ${better} gegen Platz ${worse}` };
-    if (teamCount >= 6 && better > teamCount - 3) {
-      const reason = worse === teamCount ? `Platz ${better} gegen Platz ${worse} · wer verliert, trägt die Rote Laterne` : `Platz ${better} gegen Platz ${worse} im Tabellenkeller`;
-      return { kind: 'cellar', title: 'Kellerduell', reason };
-    }
   }
+  const cellar = cellarMood(model, seeds);
+  if (cellar) return cellar;
   const winA = first.winProbability;
   // Entschiedene Matchups (z.B. Donnerstagsspiel schon durch) haben 0/100 % - das ist kein Favoritenduell.
   if (!matchup.finished && winA != null && Math.abs(winA - 0.5) >= GIANT_EDGE) {
     const favourite = winA > 0.5 ? first : second;
     return { kind: 'giant', title: 'David gegen Goliath', reason: `${favourite.ownerName} ist mit ${formatPercent(Math.max(winA, 1 - winA))} Siegchance klarer Favorit` };
   }
-  if (seedA != null && seedB != null && [seedA, seedB].every((seed) => Math.abs(seed - model.playoffTeams - 0.5) <= 2)) {
-    return { kind: 'bubble', title: 'Playoff-Endspiel', reason: `Platz ${seedA} gegen Platz ${seedB} · beide kämpfen um die Playoffs` };
+  if (!stakes && seedA != null && seedB != null && [seedA, seedB].every((seed) => Math.abs(seed - model.playoffTeams - 0.5) <= 2)) {
+    return { kind: 'bubble', title: 'Kampf um die Playoffs', reason: `Platz ${seedA} gegen Platz ${seedB} · beide kämpfen um die Playoffs` };
   }
   const [winsA, winsB] = wins(duels);
   if (duels.length >= RIVALS_MIN_DUELS && Math.abs(winsA - winsB) <= 1) {
     return { kind: 'rivals', title: 'Erzrivalen', reason: `${duels.length} Duelle seit ${duels[0].season} · Bilanz ${winsA}–${winsB}` };
   }
   const last = duels[duels.length - 1];
-  if (last && last.season === currentSeason && last.points[0] !== last.points[1]) {
-    const loser = last.points[0] < last.points[1] ? first : second;
-    return { kind: 'revenge', title: 'Revanche', reason: `Week ${last.week}: ${loser.ownerName} verlor mit ${formatProjection(Math.abs(last.points[0] - last.points[1]))} Punkten` };
+  if (last && last.season === currentSeason) {
+    const score = `${formatProjection(last.points[0])} : ${formatProjection(last.points[1])}`;
+    const margin = Math.abs(last.points[0] - last.points[1]);
+    if (margin === 0) return { kind: 'openScore', title: 'Offene Rechnung', reason: `Hinspiel Week ${last.week}: ${score} – kein Sieger` };
+    const [winner, loser] = last.points[0] > last.points[1] ? [first, second] : [second, first];
+    if (margin <= REVENGE_MAX_MARGIN) return { kind: 'revenge', title: 'Revanche', reason: `Week ${last.week}: ${loser.ownerName} verlor mit ${formatProjection(margin)} Punkten` };
+    return { kind: 'rematch', title: 'Rückspiel', reason: `Hinspiel Week ${last.week}: ${winner.ownerName} gewann ${score}` };
   }
   if (duels.length === 0) return { kind: 'first', title: 'Premiere', reason: 'Das erste Duell der beiden in der Liga' };
   return { kind: 'duel', title: 'Das Duell', reason: `Bilanz ${winsA}–${winsB} aus ${duels.length} Duellen` };
 }
 
-function tapeRows(matchup: ShowMatchup, sides: [ShowSide, ShowSide], seeds: [number | null, number | null], duels: DuelGame[], streaks: Map<number, TeamStreak>): TapeRow[] {
+function tapeRows(
+  matchup: ShowMatchup,
+  sides: [ShowSide, ShowSide],
+  seeds: [number | null, number | null],
+  duels: DuelGame[],
+  streaks: Map<number, TeamStreak>,
+  stakes: [TeamStakes, TeamStakes] | null,
+): TapeRow[] {
   const [first, second] = sides;
   const rows: TapeRow[] = [];
   if (duels.length > 0) {
@@ -137,6 +248,11 @@ function tapeRows(matchup: ShowMatchup, sides: [ShowSide, ShowSide], seeds: [num
     values: [record(first), record(second)],
     lead: seedA != null && seedB != null ? lead(seedB, seedA) : null,
   });
+  if (stakes) {
+    // Schon sicher drin und Freilos noch offen/sicher: das Freilos ist die interessantere Lage.
+    const label = (stake: TeamStakes) => (stake.playoffs === 'clinched' && BYE_LABEL[stake.bye]) || PLAYOFF_LABEL[stake.playoffs];
+    rows.push({ label: 'Playoffs', sub: null, values: [label(stakes[0]), label(stakes[1])], lead: null, text: true });
+  }
   const streakA = streaks.get(first.rosterId);
   const streakB = streaks.get(second.rosterId);
   if (streakA && streakB) {
@@ -169,6 +285,11 @@ function factCandidates(model: ShowModel, sides: [ShowSide, ShowSide], duels: Du
   if (closest && Math.abs(closest.points[0] - closest.points[1]) <= CLOSE_DUEL_POINTS) {
     const winner = closest.points[0] > closest.points[1] ? first : second;
     add(winner.rosterId, 90, `${formatProjection(Math.abs(closest.points[0] - closest.points[1]))} Punkte`, `Das knappste Duell der beiden: ${winner.ownerName} gewann ${closest.season} in Week ${closest.week}.`, 'Direktvergleich');
+  }
+  const draw = [...duels].reverse().find((duel) => duel.points[0] === duel.points[1]);
+  if (draw) {
+    const when = draw.season === history?.current.season ? `Das Hinspiel (Week ${draw.week})` : `Das Duell ${draw.season} (Week ${draw.week})`;
+    add(first.rosterId, 94, 'Unentschieden', `${when} endete ${formatProjection(draw.points[0])} : ${formatProjection(draw.points[1])} – kein Sieger.`, 'Direktvergleich');
   }
   const recent = decided.slice(-DOMINANCE_WINDOW);
   if (recent.length >= 4) {
@@ -241,7 +362,9 @@ function buildCard(model: ShowModel, matchup: ShowMatchup, history: LeagueHistor
   const ownerA = history?.current.ownerByRoster.get(first.rosterId);
   const ownerB = history?.current.ownerByRoster.get(second.rosterId);
   const duels = history && ownerA && ownerB ? duelsBetween(history, ownerA, ownerB) : [];
-  const mood = chooseMood(model, matchup, sides, seeds, duels, history?.current.season ?? null);
+  const stakes = context.stakes ? ([context.stakes.get(first.rosterId), context.stakes.get(second.rosterId)] as const) : null;
+  const sideStakes: [TeamStakes, TeamStakes] | null = stakes && stakes[0] && stakes[1] ? [stakes[0], stakes[1]] : null;
+  const mood = chooseMood(model, matchup, sides, seeds, duels, history?.current.season ?? null, sideStakes);
   const winA = first.winProbability;
   return {
     matchupId: matchup.matchupId,
@@ -250,13 +373,13 @@ function buildCard(model: ShowModel, matchup: ShowMatchup, history: LeagueHistor
     favourite: matchup.finished || winA == null || winA === 0.5 ? null : winA > 0.5 ? 0 : 1,
     seeds,
     lantern: mood.kind === 'cellar' && seeds.includes(model.standings.length),
-    rows: tapeRows(matchup, sides, seeds, duels, context.streaks),
+    rows: tapeRows(matchup, sides, seeds, duels, context.streaks, sideStakes),
     facts: pickFacts(sides, factCandidates(model, sides, duels, context, history)),
   };
 }
 
 /** Opponent-View-Daten je Matchup (ohne Spielfrei), in der Reihenfolge des Intros. */
 export function buildOpponentCards(model: ShowModel, history: LeagueHistory | null): OpponentCard[] {
-  const context = seasonContext(history);
+  const context = seasonContext(model, history);
   return model.matchups.map((matchup) => buildCard(model, matchup, history, context)).filter((card): card is OpponentCard => card != null);
 }

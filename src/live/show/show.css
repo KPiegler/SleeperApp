@@ -3601,12 +3601,12 @@
 
 .ls-ov-tape {
   position: absolute;
-  top: 13.2em;
+  top: 11.6em;
   left: 50%;
   display: grid;
   width: 44em;
   margin-left: -22em;
-  gap: 0.45em;
+  gap: 0.35em;
 }
 
 .ls-ov-tape-title {
@@ -3619,7 +3619,7 @@
   display: grid;
   grid-template-columns: 1fr 13em 1fr;
   align-items: center;
-  height: 3.5em;
+  height: 3.1em;
   padding: 0 2em;
   background: rgba(7, 11, 20, 0.86);
   clip-path: polygon(1.2em 0, 100% 0, calc(100% - 1.2em) 100%, 0 100%);
@@ -3639,6 +3639,12 @@
 
 .ls-ov-value.is-lead {
   color: var(--ls-ink);
+}
+
+.ls-ov-value.is-text {
+  font-size: 1.25em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 }
 
 .ls-ov-label {

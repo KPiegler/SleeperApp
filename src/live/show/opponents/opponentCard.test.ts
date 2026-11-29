@@ -34,15 +34,18 @@ function history(...seasons: HistorySeason[]): LeagueHistory {
 }
 
 /** Mock-Spieltag; Siegchancen und Tabelle lassen sich je Test setzen. */
-function model(overrides: { winA?: Record<number, number>; seeds?: Record<number, number> } = {}): ShowModel {
-  const base = createMockShowModel();
+function model(overrides: { winA?: Record<number, number>; seeds?: Record<number, number>; final?: boolean; wins?: Record<number, number> } = {}): ShowModel {
+  const base = createMockShowModel({ finalRegularWeek: overrides.final ?? false });
   const matchups = base.matchups.map((matchup) => {
     const winA = overrides.winA?.[matchup.matchupId] ?? 0.55;
     const [first, second] = matchup.sides;
     return { ...matchup, sides: [{ ...first, winProbability: winA }, second && { ...second, winProbability: 1 - winA }] as typeof matchup.sides };
   });
   const standings = base.standings.map((row) => ({ ...row, seed: overrides.seeds?.[row.rosterId] ?? row.seed }));
-  return { ...base, matchups, standings };
+  const baseStandings = overrides.wins
+    ? base.baseStandings.map((row) => ({ ...row, wins: overrides.wins![row.rosterId] ?? row.wins, losses: 13 - (overrides.wins![row.rosterId] ?? row.wins), pointsFor: 1500 }))
+    : base.baseStandings;
+  return { ...base, matchups, standings, baseStandings };
 }
 
 // Mock: Matchup 1 = Roster 1 vs 2, 2 = 3 vs 4, 3 = 5 vs 6, 4 = 7 vs 8, 5 = 9 vs 10.
@@ -62,6 +65,49 @@ describe('duelsBetween', () => {
   it('ignoriert Wochen ohne Punkte (noch nicht gespielt)', () => {
     const now = season('2025', [[pair(1, [1, 0], [2, 0])]]);
     expect(duelsBetween(history(now), 'owner-1', 'owner-2')).toEqual([]);
+  });
+});
+
+const card = (source: ShowModel, matchupId: number, leagueHistory: LeagueHistory | null = null) =>
+  buildOpponentCards(source, leagueHistory).find((entry) => entry.matchupId === matchupId)!;
+
+describe('buildOpponentCards · letzter Hauptrunden-Spieltag', () => {
+  // Mock-Tabelle (Week 14, 6 Playoff-Plätze, 2 Freilose): Paarungen 1–2, 3–4, 5–6, 7–8, 9–10.
+  it('Matchball: Mareike ist mit einem Sieg sicher drin, Tobi schon durch', () => {
+    expect(card(model({ final: true, seeds: MID_SEEDS }), 2).mood).toMatchObject({ kind: 'matchball', title: 'Matchball', reason: 'Mit einem Sieg ist Mareike sicher in den Playoffs' });
+  });
+
+  it('Alles oder nichts: Sophie braucht einen Sieg und Schützenhilfe', () => {
+    expect(card(model({ final: true, seeds: MID_SEEDS }), 3).mood).toMatchObject({ kind: 'allIn', title: 'Alles oder nichts', reason: 'Sophie braucht einen Sieg und Schützenhilfe' });
+  });
+
+  it('Playoff-Endspiel: wer gewinnt, ist drin', () => {
+    const wins = { 1: 12, 2: 11, 5: 11, 6: 10, 7: 10, 3: 7, 4: 7, 8: 6, 9: 4, 10: 3 };
+    const result = card(model({ final: true, seeds: MID_SEEDS, wins }), 2);
+    expect(result.mood).toMatchObject({ kind: 'decider', title: 'Playoff-Endspiel', reason: 'Wer gewinnt, ist in den Playoffs' });
+    expect(result.rows.find((row) => row.label === 'Playoffs')).toMatchObject({ values: ['Sieg = drin', 'Sieg = drin'], lead: null });
+  });
+
+  it('Kampf ums Freilos, Spielverderber, Ehrenrunde', () => {
+    const wins = { 1: 12, 2: 12, 5: 12, 6: 12, 3: 8, 4: 3, 7: 8, 8: 7, 9: 2, 10: 2 };
+    const source = model({ final: true, seeds: { ...MID_SEEDS, 9: 5, 10: 6 }, wins });
+    expect(card(source, 1).mood).toMatchObject({ kind: 'bye', title: 'Kampf ums Freilos' });
+    expect(card(source, 2).mood).toMatchObject({ kind: 'spoiler', title: 'Spielverderber', reason: 'Mareike ist raus, kann Tobi aber die Playoffs vermiesen' });
+    expect(card(source, 2).rows.find((row) => row.label === 'Playoffs')?.values).toEqual(['Sieg = drin', 'Raus']);
+    expect(card(source, 5).mood).toMatchObject({ kind: 'honour', title: 'Ehrenrunde' });
+  });
+
+  it('Doppelt brisant: eine Seite spielt ums Freilos, die andere um die Playoffs', () => {
+    const wins = { 5: 12, 6: 11, 2: 11, 3: 9, 4: 9, 7: 9, 8: 8, 1: 8, 9: 2, 10: 2 };
+    expect(card(model({ final: true, seeds: MID_SEEDS, wins }), 1).mood).toMatchObject({
+      kind: 'double',
+      title: 'Doppelt brisant',
+      reason: 'Freilos-Chance für Lisa · Playoff-Chance für Julian',
+    });
+  });
+
+  it('ohne letzten Spieltag keine Playoff-Zeile', () => {
+    expect(card(model({ seeds: MID_SEEDS }), 2).rows.some((row) => row.label === 'Playoffs')).toBe(false);
   });
 });
 
@@ -91,6 +137,18 @@ describe('buildOpponentCards', () => {
     const card = buildOpponentCards(model({ seeds: MID_SEEDS }), history(now)).find((entry) => entry.matchupId === 1)!;
     expect(card.mood).toMatchObject({ kind: 'revenge', title: 'Revanche', reason: 'Week 1: Lisa verlor mit 3,3 Punkten' });
     expect(card.effect).toBe('crack');
+  });
+
+  it('Rückspiel statt Revanche, wenn das Hinspiel deutlich war', () => {
+    const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
+    expect(card(model({ seeds: MID_SEEDS }), 1, history(now)).mood).toMatchObject({ kind: 'rematch', title: 'Rückspiel', reason: 'Hinspiel Week 1: Julian gewann 130,0 : 100,0' });
+  });
+
+  it('Offene Rechnung nach einem Unentschieden im Hinspiel, samt Fakt', () => {
+    const now = season('2025', [[pair(1, [1, 103.1], [2, 103.1])]]);
+    const result = card(model({ seeds: MID_SEEDS }), 1, history(now));
+    expect(result.mood).toMatchObject({ kind: 'openScore', title: 'Offene Rechnung', reason: 'Hinspiel Week 1: 103,1 : 103,1 – kein Sieger' });
+    expect(result.facts[0]).toMatchObject({ value: 'Unentschieden', source: 'Direktvergleich' });
   });
 
   it('Erzrivalen bei vielen, ausgeglichenen Duellen', () => {

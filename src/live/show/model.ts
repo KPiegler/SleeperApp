@@ -1,3 +1,4 @@
+import type { BaseStanding } from '../events/standings';
 import type { LiveEvent } from '../events/types';
 
 export type PlayerGameStatus = 'pre' | 'live' | 'done' | 'bye';
@@ -141,6 +142,10 @@ export interface ShowModel {
   games: ShowGame[];
   standings: ShowStandingRow[];
   playoffTeams: number;
+  /** Letzter Hauptrunden-Spieltag: das Intro zeigt, was für die Playoffs auf dem Spiel steht. */
+  finalRegularWeek: boolean;
+  /** Tabelle vor dem Spieltag (ohne laufende Ergebnisse), Basis für die Playoff-Lage. */
+  baseStandings: BaseStanding[];
   /** Neueste zuerst, für die Event-Timeline. */
   recentEvents: LiveEvent[];
   status: ShowDataStatus;
