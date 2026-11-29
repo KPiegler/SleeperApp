@@ -97,12 +97,12 @@ describe('buildOpponentCards · letzter Hauptrunden-Spieltag', () => {
     expect(card(source, 5).mood).toMatchObject({ kind: 'honour', title: 'Ehrenrunde' });
   });
 
-  it('Doppelt brisant: eine Seite spielt ums Freilos, die andere um die Playoffs', () => {
+  it('Freilos gegen Playoffs: eine Seite spielt ums Freilos, die andere um die Playoffs', () => {
     const wins = { 5: 12, 6: 11, 2: 11, 3: 9, 4: 9, 7: 9, 8: 8, 1: 8, 9: 2, 10: 2 };
     expect(card(model({ final: true, seeds: MID_SEEDS, wins }), 1).mood).toMatchObject({
-      kind: 'double',
-      title: 'Doppelt brisant',
-      reason: 'Freilos-Chance für Lisa · Playoff-Chance für Julian',
+      kind: 'byeVsPlayoffs',
+      title: 'Freilos gegen Playoffs',
+      reason: 'Lisa spielt ums Freilos, Julian um die Playoffs',
     });
   });
 
