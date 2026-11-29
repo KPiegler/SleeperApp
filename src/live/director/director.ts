@@ -96,10 +96,14 @@ const IMMINENT_REFIRE_MS = 5 * 60 * 1000;
 const IMMINENT_MAX_DWELL_FACTOR = 2;
 /** Ein anderes Matchup muss so viel heißer sein, damit nach der Mindestdauer gewechselt wird. */
 const SWITCH_MARGIN = 2;
-/** Wartebonus: +1 Hitze je 10 s ohne Sendezeit - so wird niemand vergessen. */
+/** Wartebonus: +1 Hitze je 10 s ohne Sendezeit (mal Sendezeit-Anspruch) - so wird niemand vergessen. */
 const WAITING_BONUS_PER_MS = 1 / 10_000;
-/** Wer mehr als seinen fairen Anteil Sendezeit hatte, bekommt weniger Hitze. */
+/** Wer mehr als seinen (nach Offenheit gewichteten) Anteil Sendezeit hatte, bekommt weniger Hitze. */
 const OVERAIR_FACTOR = 0.8;
+/** Ab dieser Offenheit (Siegchance 40–60 %) hat ein Matchup vollen Anspruch auf Sendezeit. */
+const OPEN_GAME_CLOSENESS = 0.8;
+/** Auch ein klares Matchup behält diesen Rest-Anspruch, damit es nicht ganz verschwindet. */
+const MIN_AIRTIME_WEIGHT = 0.25;
 const BUSY_WINDOW_MS = 60_000;
 const BUSY_MATCHUPS = 3;
 const CLOSE_GAME = 0.75;
@@ -158,14 +162,26 @@ function rawHeat(state: DirectorInternal, candidate: DirectorMatchup, now: numbe
   return eventHeat(state, candidate.matchupId, now) + candidate.tension;
 }
 
-function score(state: DirectorInternal, candidate: DirectorMatchup, now: number, candidateCount: number): number {
+/** Anspruch auf Sendezeit nach Offenheit: 50/50 ± 10 voll, 80/20 die Hälfte, entschieden der Rest-Anspruch. */
+function airtimeWeight(candidate: DirectorMatchup): number {
+  return Math.max(MIN_AIRTIME_WEIGHT, Math.min(1, candidate.closeness / OPEN_GAME_CLOSENESS));
+}
+
+/**
+ * Hitze plus Fairness. Fairer Anteil und Wartebonus richten sich nach der Offenheit relativ zum
+ * offensten Kandidaten: enge Matchups kommen öfter dran als klare, sind alle gleich offen, rotiert es wie gehabt.
+ */
+function score(state: DirectorInternal, candidate: DirectorMatchup, now: number, candidates: DirectorMatchup[]): number {
   let heat = rawHeat(state, candidate, now);
+  const weights = candidates.map(airtimeWeight);
+  const totalWeight = weights.reduce((sum, value) => sum + value, 0);
+  const relativeWeight = airtimeWeight(candidate) / Math.max(...weights, airtimeWeight(candidate));
   const totalAirtime = Object.values(state.airtime).reduce((sum, value) => sum + value, 0);
-  if (totalAirtime > 0 && candidateCount > 0 && (state.airtime[candidate.matchupId] ?? 0) / totalAirtime > 1 / candidateCount) {
+  if (totalAirtime > 0 && totalWeight > 0 && (state.airtime[candidate.matchupId] ?? 0) / totalAirtime > airtimeWeight(candidate) / totalWeight) {
     heat *= OVERAIR_FACTOR;
   }
   if (candidate.matchupId !== state.matchupId || state.view !== 'spotlight') {
-    heat += (now - (state.lastOnAir[candidate.matchupId] ?? state.startedAt)) * WAITING_BONUS_PER_MS;
+    heat += (now - (state.lastOnAir[candidate.matchupId] ?? state.startedAt)) * WAITING_BONUS_PER_MS * relativeWeight;
   }
   return heat;
 }
@@ -173,7 +189,7 @@ function score(state: DirectorInternal, candidate: DirectorMatchup, now: number,
 function ranked(state: DirectorInternal, matchups: DirectorMatchup[], now: number): DirectorMatchup[] {
   const candidates = candidatesOf(state, matchups, now);
   return [...candidates].sort(
-    (first, second) => score(state, second, now, candidates.length) - score(state, first, now, candidates.length) || first.matchupId - second.matchupId,
+    (first, second) => score(state, second, now, candidates) - score(state, first, now, candidates) || first.matchupId - second.matchupId,
   );
 }
 
@@ -340,8 +356,7 @@ export function tickDirector(
   const midScene = current.imminent !== null && dwell < config.maxDwellMs * IMMINENT_MAX_DWELL_FACTOR;
   if (dwell >= config.maxDwellMs && !midScene) return switchTo(state, bestOther.matchupId, now);
   if (dwell >= config.minDwellMs) {
-    const candidateCount = order.length;
-    if (score(state, bestOther, now, candidateCount) > score(state, current, now, candidateCount) + SWITCH_MARGIN) {
+    if (score(state, bestOther, now, order) > score(state, current, now, order) + SWITCH_MARGIN) {
       return switchTo(state, bestOther.matchupId, now);
     }
   }

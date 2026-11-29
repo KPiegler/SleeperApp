@@ -72,6 +72,22 @@ describe('director (auto mode)', () => {
     expect([...aired].sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('gives close matchups (win chance 40-60 %) more airtime than lopsided ones (80/20) with the same game situation', () => {
+    // closeness = 1 - |2p - 1|: 50/50 → 1, 60/40 → 0.8, 80/20 → 0.4.
+    const mixed = [matchup(1, { closeness: 1, tension: 5 }), matchup(2, { closeness: 0.8, tension: 5 }), matchup(3, { closeness: 0.4, tension: 5 }), matchup(4, { closeness: 0.4, tension: 5 })];
+    let state = createDirector(0);
+    const airtime: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    for (let now = 0; now <= 30 * 60_000; now += 1_000) {
+      state = tickDirector(state, { now, matchups: mixed, signals: [], config });
+      const view = toDirectorState(state, mixed, now);
+      if (view.view === 'spotlight' && view.matchupId !== null) airtime[view.matchupId] += 1;
+    }
+    const close = (airtime[1] + airtime[2]) / 2;
+    const lopsided = (airtime[3] + airtime[4]) / 2;
+    expect(lopsided).toBeGreaterThan(0);
+    expect(close).toBeGreaterThanOrEqual(lopsided * 1.5);
+  });
+
   it('skips finished matchups and falls back to the conference when everything is final', () => {
     const someFinal = five().map((m) => (m.matchupId <= 4 ? { ...m, finished: true, livePlayers: 0 } : m));
     const state = tickDirector(createDirector(0), { now: 0, matchups: someFinal, signals: [signal(1, 0)], config });
