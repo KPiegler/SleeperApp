@@ -41,6 +41,8 @@ export interface LiveShowProps {
   ownerMedia: Map<number, OwnerMedia>;
   /** Saisons der Liga für Direktvergleich und Fun Facts im Intro; null bis geladen. */
   leagueHistory?: LeagueHistory | null;
+  /** Intro reagiert auf Tasten (aus, solange Einstellungen, Hilfe oder TV-Sync offen sind). */
+  introKeyboard?: boolean;
   players: ShowPlayersMap;
   features: ShowFeatures;
   phase: ShowPhase;
@@ -80,6 +82,7 @@ export function LiveShow({
   onInsertDone,
   ownerMedia,
   leagueHistory = null,
+  introKeyboard = true,
   players,
   features,
   phase,
@@ -230,6 +233,7 @@ export function LiveShow({
                     opponents={features.isEnabled('introOpponents')}
                     leagueHistory={leagueHistory}
                     ownerMedia={ownerMedia}
+                    keyboard={introKeyboard}
                   />
                 )}
               </AnimatePresence>

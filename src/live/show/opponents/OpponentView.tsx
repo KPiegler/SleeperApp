@@ -1,19 +1,16 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { matchupAccents, readableTextOn } from '../format';
 import { EASE_BOUNCE, EASE_IN_OUT, EASE_OUT, EASE_SLAM, letterContainer, letterVariants, reducedLetterVariants } from '../introMotion';
+import type { OpponentPhase } from '../introNav';
 import { TeamAvatar } from '../media';
 import type { OwnerMedia, ShowMatchup, ShowSide } from '../model';
 import type { OpponentCard } from './opponentCard';
 
-/** Dauer je Duell im Intro; Phasen relativ zum Start (Türen decken bei 0,38 s). */
-export const OPPONENT_SECONDS = 9.6;
+/** Türen decken bei 0,38 s; das Face-off baut sich ab 0,45 s auf. Weiter geht es nur auf Kommando (introNav). */
 const COVER = 0.38;
 const FACE = 0.45;
-const TAPE_AT = 3.4;
-const FACTS_AT = 6.6;
 
-type Phase = 'face' | 'tape' | 'facts';
 type SideIndex = 0 | 1;
 
 /** Diagonale wie die Stinger-Türen: 54 % oben → 46 % unten; bei David gegen Goliath startet sie beim Favoriten verschoben. */
@@ -223,8 +220,8 @@ function Plate({ side, team, accent, seed }: { side: SideIndex; team: ShowSide; 
 
 /**
  * Opponent-View eines Matchups im Intro (sketch-v20): die Stinger-Türen in Teamfarben bleiben auf der Diagonale
- * stehen und werden zu den Bildhälften. Face-off (Stimmung + VS) → Direktvergleich → Fun Facts. Effekte laufen
- * einmal und nur in ihrer Phase.
+ * stehen und werden zu den Bildhälften. Face-off (Stimmung + VS) → Direktvergleich → Fun Facts; die Phase
+ * bestimmt das Intro (Präsentation). Effekte laufen einmal und nur in ihrer Phase.
  */
 export function OpponentView({
   matchup,
@@ -233,6 +230,7 @@ export function OpponentView({
   count,
   week,
   ownerMedia,
+  phase,
   reduce,
 }: {
   matchup: ShowMatchup;
@@ -241,14 +239,9 @@ export function OpponentView({
   count: number;
   week: number;
   ownerMedia: Map<number, OwnerMedia>;
+  phase: OpponentPhase;
   reduce: boolean;
 }) {
-  const [phase, setPhase] = useState<Phase>('face');
-  useEffect(() => {
-    const timers = [window.setTimeout(() => setPhase('tape'), TAPE_AT * 1000), window.setTimeout(() => setPhase('facts'), FACTS_AT * 1000)];
-    return () => timers.forEach((timer) => window.clearTimeout(timer));
-  }, []);
-
   const [first, second] = matchup.sides;
   if (!second) return null;
   const sides: [ShowSide, ShowSide] = [first, second];

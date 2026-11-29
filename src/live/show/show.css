@@ -3270,6 +3270,22 @@
 }
 
 /* Opponent-View im Intro (sketch-v20): Stinger-Türen bleiben auf der Diagonale stehen. Intro-Ausnahme: 900, Großbuchstaben, Glow. */
+.ls-intro-hint {
+  position: absolute;
+  bottom: 2.4em;
+  left: 50%;
+  z-index: 20;
+  padding: 0.35em 1em;
+  font-size: 0.95em;
+  font-weight: 650;
+  white-space: nowrap;
+  color: var(--ls-ink-2);
+  background: rgba(7, 11, 20, 0.78);
+  border-radius: 999px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
 .ls-ov-layer {
   position: absolute;
   inset: 0;

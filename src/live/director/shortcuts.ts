@@ -24,7 +24,30 @@ export const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['Leertaste'], label: 'Pause / weiter (Simulation bzw. TV-Sync, wenn der TV pausiert)' },
   { keys: ['?'], label: 'Diese Hilfe' },
   { keys: ['Esc'], label: 'Hilfe / Einstellungen schließen' },
+  { keys: ['→', 'Klick'], label: 'Intro-Duelle: weiter (auch Leertaste, Enter, Presenter)' },
+  { keys: ['←'], label: 'Intro-Duelle: zurück' },
+  { keys: ['Esc'], label: 'Intro überspringen' },
 ];
+
+export type IntroAction = 'next' | 'previous' | 'skip';
+
+/** Tasten im Intro (blättern wie in einer Präsentation); Presenter-Clicker senden PageDown/PageUp. */
+export function introActionForKey(key: string): IntroAction | null {
+  switch (key) {
+    case 'ArrowRight':
+    case 'PageDown':
+    case ' ':
+    case 'Enter':
+      return 'next';
+    case 'ArrowLeft':
+    case 'PageUp':
+      return 'previous';
+    case 'Escape':
+      return 'skip';
+    default:
+      return null;
+  }
+}
 
 export function actionForKey(key: string): ShowAction | null {
   if (/^[1-9]$/.test(key)) return { type: 'director', command: { type: 'focusIndex', index: Number(key) - 1 } };

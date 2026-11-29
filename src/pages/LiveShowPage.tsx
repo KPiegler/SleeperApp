@@ -13,7 +13,7 @@ import { getParam, isEnabled, useFeatureSettings } from '../live/settings/store'
 import type { FeatureId } from '../live/settings/registry';
 import { LiveShow } from '../live/show/LiveShow';
 import { ShortcutHelp } from '../live/show/ShortcutHelp';
-import { actionForKey, SHORTCUTS } from '../live/director/shortcuts';
+import { actionForKey, introActionForKey, SHORTCUTS } from '../live/director/shortcuts';
 import { useDirector } from '../live/director/useDirector';
 import type { ShowPhase } from '../live/show/types';
 import { SimControls } from '../live/sim/SimControls';
@@ -51,6 +51,7 @@ export function LiveShowPage() {
   const { director, command } = useDirector(model, controller.history, controller.players);
 
   useWakeLock(started && isEnabled('wakeLock'));
+  const introShowing = started && phase === 'intro' && isEnabled('introSequence');
 
   useEffect(() => {
     if (!started || !activeInsert || muted) return;
@@ -84,6 +85,9 @@ export function LiveShowPage() {
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      const overlayOpen = settingsOpen || tvPanelOpen || helpOpen;
+      // Während des Intros blättern Pfeile, Leertaste, Enter und Esc das Intro (ShowIntro hört selbst darauf).
+      if (introShowing && !overlayOpen && introActionForKey(event.key)) return;
       const action = actionForKey(event.key);
       if (!action) return;
       if ((settingsOpen || tvPanelOpen) && action.type !== 'close') return;
@@ -119,7 +123,7 @@ export function LiveShowPage() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [started, settingsOpen, helpOpen, tvPanelOpen, command, sim, tv]);
+  }, [started, settingsOpen, helpOpen, tvPanelOpen, command, sim, tv, introShowing]);
 
   const exit = () => {
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
@@ -202,6 +206,7 @@ export function LiveShowPage() {
         onInsertDone={controller.finishInsert}
         ownerMedia={ownerMedia}
         leagueHistory={leagueHistory}
+        introKeyboard={!(settingsOpen || tvPanelOpen || helpOpen)}
         players={controller.players}
         features={showFeatures}
         phase={phase}
