@@ -80,7 +80,7 @@ describe('buildShowModel', () => {
     { rosterId: 2, ownerId: 'u2', teamName: 'Raiders', ownerName: 'Max', avatarUrl: null, starters: [], players: [] },
   ] as unknown as Team[];
 
-  function buildModel() {
+  function buildModel(projections = new Map<string, { mean: number; variance: number }>()) {
     const players = {
       kelce: { first_name: 'Travis', last_name: 'Kelce', position: 'TE', team: 'KC', espn_id: '15847' },
       def: { first_name: 'Washington', last_name: 'Commanders', position: 'DEF', team: 'WAS', espn_id: null },
@@ -111,7 +111,7 @@ describe('buildShowModel', () => {
       previousSnapshot: snapshotAt(6),
       scoreboard,
       weekStats: {},
-      projections: new Map(),
+      projections,
       baseStandings: [{ rosterId: 1, wins: 7, losses: 6, ties: 0, pointsFor: 1500 }],
       liveStandings: [],
       recentEvents: [],
@@ -137,6 +137,17 @@ describe('buildShowModel', () => {
     expect(byId('kelce')?.onField).toBe(false);
     expect(byId('def')?.onField).toBe(false);
     expect(byId('bench')?.onField).toBeNull(); // noch nicht live
+  });
+
+  it('compares points with the projection scaled to the game time played (Q3 4:12 = 68 %)', () => {
+    const projections = new Map([
+      ['kelce', { mean: 10, variance: 4 }],
+      ['def', { mean: 20, variance: 4 }],
+    ]);
+    const [knights, raiders] = buildModel(projections).matchups[0].sides;
+    expect(knights.starters[0].pace).toBe('ahead'); // 14 vs 6,8 erwartet
+    expect(raiders?.starters[0].pace).toBe('behind'); // 5 vs 13,6 erwartet
+    expect(knights.starters[2].pace).toBeNull(); // noch nicht gestartet
   });
 
   it('takes photos from the Sleeper CDN with ESPN as fallback; defenses get the Sleeper team logo (H3)', () => {

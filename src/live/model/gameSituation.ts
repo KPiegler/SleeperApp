@@ -10,7 +10,7 @@ const BREAK_PLAY_TYPE = /timeout|end period|two-minute warning|injury|review/i;
 const HALFTIME_PLAY_TYPE = /end of half/i;
 const DOWN_TEXT = /^(1st|2nd|3rd|4th)\s*&\s*(Goal|\d+)/i;
 
-function parseClock(displayClock: string | undefined): number | null {
+export function parseClock(displayClock: string | undefined): number | null {
   const match = displayClock?.match(/^(\d+):(\d{2})$/);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 }

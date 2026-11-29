@@ -1,5 +1,6 @@
 import type { LiveEvent } from '../events/types';
 import { espnHeadshotUrl } from '../../lib/espnMedia';
+import { projectionPace } from '../model/projectionPace';
 import type { ShowPlayersMap } from './inserts/insertContent';
 import type {
   OwnerMedia,
@@ -359,6 +360,7 @@ function buildStarter(
     headshotFallbackUrl: null,
     onField: mockOnField(player, status, game),
     justScored: false,
+    pace: projectionPace({ points, projection, elapsed: status === 'bye' ? null : progress || null }),
     number: JERSEY_NUMBERS[fullName(player)] ?? null,
   };
 }

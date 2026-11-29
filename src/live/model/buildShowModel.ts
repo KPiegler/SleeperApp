@@ -8,7 +8,8 @@ import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { winProbability } from '../../lib/winProbability';
 import type { MeanVariance } from '../../lib/winProbability';
 import type { LiveSnapshot, SnapshotSide } from '../events/snapshot';
-import { parseGameSituation } from './gameSituation';
+import { parseClock, parseGameSituation } from './gameSituation';
+import { gameElapsed, projectionPace } from './projectionPace';
 import type { BaseStanding, LiveStanding } from '../events/standings';
 import type { LiveEvent } from '../events/types';
 import type { ShowDataStatus, ShowGame, ShowLeverage, ShowMatchup, ShowModel, ShowPlayer, ShowSide } from '../show/model';
@@ -22,6 +23,8 @@ interface GameInfo {
   redZone: string | null;
   /** Wer im laufenden Spiel den Ball hat, aus Sicht dieses Teams; null = kein Live-Spiel oder unbekannt. */
   possession: 'own' | 'opponent' | null;
+  /** Gespielter Anteil der regulären Spielzeit (live), fertig = 1, sonst null. */
+  elapsed: number | null;
 }
 
 export function formatKickoff(date: string | undefined): string | null {
@@ -46,12 +49,14 @@ export function buildGameInfoByTeam(scoreboard: EspnScoreboard | null): Map<stri
           ? 'Final'
           : (formatKickoff(event.date) ?? 'Vor dem Spiel');
     const situation = competition?.situation;
+    const elapsed =
+      state === 'post' ? 1 : state === 'in' ? gameElapsed(event.status.period ?? null, event.status.clock ?? parseClock(event.status.displayClock)) : null;
     for (const competitor of competition?.competitors ?? []) {
       const team = espnTeamToSleeperTeam(competitor.team.abbreviation);
       const hasBallInRedZone = state === 'in' && !!situation?.isRedZone && situation.possession === competitor.id;
       // ESPN lässt `possession` zwischen Drives/in Pausen weg: dann unbekannt, nie geraten.
       const possession = state === 'in' && situation?.possession ? (situation.possession === competitor.id ? 'own' : 'opponent') : null;
-      info.set(team, { state, label, redZone: hasBallInRedZone ? (situation?.downDistanceText ?? 'Red Zone') : null, possession });
+      info.set(team, { state, label, redZone: hasBallInRedZone ? (situation?.downDistanceText ?? 'Red Zone') : null, possession, elapsed });
     }
   }
   return info;
@@ -163,6 +168,11 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
       headshotFallbackUrl: player?.position === 'DEF' ? espnTeamLogoUrl(team) : espnHeadshotUrl(player?.espn_id),
       onField: onField(player?.position ?? undefined, status, game),
       justScored: previousPoints.has(id) && points > (previousPoints.get(id) ?? 0) + 0.01,
+      pace: projectionPace({
+        points,
+        projection: projections.get(id)?.mean ?? null,
+        elapsed: status === 'done' ? 1 : status === 'live' ? (game?.elapsed ?? null) : null,
+      }),
       number: player?.number ?? null,
     };
   };

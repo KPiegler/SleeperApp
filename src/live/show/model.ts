@@ -1,5 +1,6 @@
 import type { BaseStanding } from '../events/standings';
 import type { LiveEvent } from '../events/types';
+import type { ProjectionPace } from '../model/projectionPace';
 
 export type PlayerGameStatus = 'pre' | 'live' | 'done' | 'bye';
 
@@ -31,6 +32,8 @@ export interface ShowPlayer {
   onField: boolean | null;
   /** Gerade gepunktet - für ein kurzes Highlight im Spotlight. */
   justScored: boolean;
+  /** Deutlich über/unter der anteiligen Projektion (`projectionPace`); null = im Rahmen oder unbekannt. */
+  pace: ProjectionPace | null;
   /** Trikotnummer - hilft, den Spieler im TV-Bild zu erkennen. */
   number: number | null;
 }

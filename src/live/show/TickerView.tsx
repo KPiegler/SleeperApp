@@ -1,5 +1,7 @@
 import type { DirectorCommand } from '../director/types';
 import { formatPoints } from './format';
+import { paceClass } from './players';
+import { PointsDelta } from './pointsDelta';
 import type { ShowMatchup, ShowPlayer, ShowSide } from './model';
 import { ResultBox } from './ResultBox';
 
@@ -39,7 +41,10 @@ function TickerTile({ player, showRedZone }: { player: ShowPlayer; showRedZone: 
           player.position ?? ''
         )}
       </span>
-      <span className="ls-ttile-pt">{player.status === 'pre' ? (player.gameClock ?? 'offen') : player.status === 'bye' ? 'Bye' : formatPoints(player.points)}</span>
+      <span className={`ls-ttile-pt ${paceClass(player)}`}>
+        <PointsDelta playerId={player.playerId} />
+        {player.status === 'pre' ? (player.gameClock ?? 'offen') : player.status === 'bye' ? 'Bye' : formatPoints(player.points)}
+      </span>
     </li>
   );
 }

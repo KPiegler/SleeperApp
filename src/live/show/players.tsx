@@ -4,6 +4,7 @@ import { formatPoints, formatProjection } from './format';
 import { IDENTITY_TRANSITION, usePlayerLayoutIds } from './identity';
 import type { ShowPlayersMap } from './inserts/insertContent';
 import { Headshot } from './media';
+import { PointsDelta } from './pointsDelta';
 import type { ShowPlayer, ShowSide } from './model';
 
 /**
@@ -37,6 +38,11 @@ export function splitStarters(side: ShowSide): SplitStarters {
     idle: live.filter((player) => player.onField === false),
     rest: [...done, ...pre],
   };
+}
+
+/** Leichte Tönung der Punkte, wenn der Spieler deutlich über/unter seiner anteiligen Projektion liegt. */
+export function paceClass(player: ShowPlayer): string {
+  return player.pace ? `ls-pace-${player.pace}` : '';
 }
 
 function liveMeta(player: ShowPlayer, showRedZone: boolean) {
@@ -105,7 +111,8 @@ export function LiveRow({ player, players, showRedZone }: { player: ShowPlayer; 
         </span>
         <span className="ls-live-meta">{liveMeta(player, showRedZone)}</span>
       </span>
-      <span className="ls-live-points">
+      <span className={`ls-live-points ${paceClass(player)}`}>
+        <PointsDelta playerId={player.playerId} />
         {formatPoints(player.points)}
         {player.projection != null && <small>Proj. {formatProjection(player.projection)}</small>}
       </span>
@@ -128,7 +135,10 @@ export function IdleRow({ player, players }: { player: ShowPlayer; players: Show
         {player.name}
         <small>{[player.position, player.nflTeam, player.gameClock].filter(Boolean).join(' · ')}</small>
       </span>
-      <span className="ls-live-points">{formatPoints(player.points)}</span>
+      <span className={`ls-live-points ${paceClass(player)}`}>
+        <PointsDelta playerId={player.playerId} />
+        {formatPoints(player.points)}
+      </span>
     </motion.li>
   );
 }
@@ -153,7 +163,10 @@ export function SmallLine({ player, shared, compact = false }: { player: ShowPla
         {player.shortName}
         {player.status === 'live' && <span className="ls-visually-hidden"> (live)</span>}
       </span>
-      <span className="ls-line-pt">{lineValue(player)}</span>
+      <span className={`ls-line-pt ${paceClass(player)}`}>
+        <PointsDelta playerId={player.playerId} />
+        {lineValue(player)}
+      </span>
     </motion.li>
   );
 }
@@ -189,7 +202,10 @@ export function WidgetRow({
         <span className="ls-wrow-name ls-ellipsis">{player.shortName}</span>
       )}
       {variant === 'plain' && showRedZone && player.redZone && <span className="ls-wrow-rz">RZ</span>}
-      <span className="ls-wrow-pt">{formatPoints(player.points)}</span>
+      <span className={`ls-wrow-pt ${paceClass(player)}`}>
+        <PointsDelta playerId={player.playerId} />
+        {formatPoints(player.points)}
+      </span>
     </motion.li>
   );
 }

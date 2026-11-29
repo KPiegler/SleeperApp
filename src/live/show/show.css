@@ -113,6 +113,45 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Punkteänderung (▲/▼ + Betrag, 4 s): liegt links neben den Punkten über dem Namen, kein Umbruch. */
+.ls-live-points,
+.ls-wrow-pt,
+.ls-ttile-pt,
+.ls-line-pt {
+  position: relative;
+}
+
+.ls-pdelta-anchor {
+  position: absolute;
+  top: 0;
+  right: 100%;
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  margin-right: calc(var(--u) * 8);
+  pointer-events: none;
+}
+
+.ls-pdelta {
+  padding: calc(var(--u) * 1) calc(var(--u) * 6);
+  font-family: var(--num);
+  font-size: calc(var(--u) * 16);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: nowrap;
+  background: var(--bg);
+  border-radius: 999px;
+}
+
+.ls-pdelta.is-up {
+  color: var(--show-up);
+}
+
+.ls-pdelta.is-down {
+  color: var(--show-down);
+}
+
 .ls-dot {
   display: inline-block;
   flex: none;
@@ -1168,6 +1207,23 @@
 
 .ls-ttile.is-done .ls-ttile-pt {
   font-weight: 400;
+}
+
+/* Projektions-Tempo (`projectionPace`): Punkte leicht grün/rot getönt, deutlich über/unter Plan. */
+.ls-pace-ahead {
+  --pace-color: var(--show-up);
+}
+
+.ls-pace-behind {
+  --pace-color: var(--show-down);
+}
+
+.ls-stage :is(.ls-live-points, .ls-wrow-pt, .ls-line-pt, .ls-ttile-pt):is(.ls-pace-ahead, .ls-pace-behind) {
+  color: color-mix(in srgb, var(--pace-color) 35%, var(--show-text));
+}
+
+.ls-stage :is(.ls-live-row.is-idle .ls-live-points, .ls-wrow.is-idle .ls-wrow-pt, .ls-line.is-done .ls-line-pt):is(.ls-pace-ahead, .ls-pace-behind) {
+  color: color-mix(in srgb, var(--pace-color) 35%, var(--show-muted));
 }
 
 .ls-ttile.is-pre {

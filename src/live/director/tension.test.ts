@@ -39,6 +39,7 @@ function player(playerId: string, nflTeam: string, position: string, partial: Pa
     headshotFallbackUrl: null,
     onField: null,
     justScored: false,
+    pace: null,
     number: null,
     ...partial,
   };
