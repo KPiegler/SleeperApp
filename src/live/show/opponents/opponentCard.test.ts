@@ -165,8 +165,8 @@ describe('buildOpponentCards', () => {
     const card = buildOpponentCards(finished, null).find((entry) => entry.matchupId === 4)!;
     const [first, second] = finished.matchups.find((matchup) => matchup.matchupId === 4)!.sides;
     expect(card.mood.kind).not.toBe('giant');
-    expect(card.rows.map((row) => row.label)).toEqual(['Saison', 'Ergebnis']);
-    expect(card.rows[1].lead).toBe(first.points > second!.points ? 0 : 1);
+    expect(card.rows.map((row) => row.label)).toEqual(['Saison', 'Ø pro Woche', 'Ergebnis']);
+    expect(card.rows[2].lead).toBe(first.points > second!.points ? 0 : 1);
   });
 
   it('Premiere ohne gemeinsame Vorgeschichte', () => {
@@ -186,9 +186,33 @@ describe('buildOpponentCards', () => {
     expect(byLabel.Saison.sub).toBe('Platz 4 · Platz 5');
   });
 
-  it('ohne Historie nur Saison und Siegchance, keine leeren Zeilen', () => {
+  it('ohne Historie: Saison, Ø pro Woche (aus der Tabelle vor dem Spieltag) und Siegchance', () => {
     const card = buildOpponentCards(model({ seeds: MID_SEEDS }), null).find((entry) => entry.matchupId === 1)!;
-    expect(card.rows.map((row) => row.label)).toEqual(['Saison', 'Siegchance']);
+    expect(card.rows.map((row) => row.label)).toEqual(['Saison', 'Ø pro Woche', 'Siegchance']);
+    // Mock-Tabelle: Julian 1612,9 in 14 Spielen, Lisa 1590,2 in 14 Spielen.
+    expect(card.rows[1]).toMatchObject({ values: ['115,2', '113,6'], lead: 0 });
+  });
+
+  it('nur ein früheres Duell: eine Zeile „Hinspiel“, keine Bilanz und kein Schnitt aus einem Spiel', () => {
+    const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
+    const result = card(model({ seeds: MID_SEEDS }), 1, history(now));
+    expect(result.rows.map((row) => row.label)).toEqual(['Hinspiel', 'Saison', 'Ø pro Woche', 'Serie', 'Siegchance']);
+    expect(result.rows[0]).toMatchObject({ values: ['130,0', '100,0'], sub: 'Week 1 · 2025', lead: 0 });
+  });
+
+  it('höchstens 7 Zeilen (mehr passt nicht über die Bauchbinden): Serie fällt zuerst weg', () => {
+    const seasons = ['2022', '2023', '2024'].map((name) => season(name, [[pair(1, [1, 120], [2, 100])]]));
+    const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
+    const rows = card(model({ final: true, seeds: MID_SEEDS }), 1, history(...seasons, now)).rows.map((row) => row.label);
+    expect(rows).toEqual(['Bilanz', 'Ø Punkte im Duell', 'Letztes Duell', 'Saison', 'Playoffs', 'Ø pro Woche', 'Siegchance']);
+  });
+
+  it('zwei Duelle: Bilanz und letztes Duell, der Schnitt erst ab drei Duellen', () => {
+    const old = season('2024', [[pair(1, [1, 90], [2, 110])]]);
+    const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
+    const labels = card(model({ seeds: MID_SEEDS }), 1, history(old, now)).rows.map((row) => row.label);
+    expect(labels.slice(0, 2)).toEqual(['Bilanz', 'Letztes Duell']);
+    expect(labels).not.toContain('Ø Punkte im Duell');
   });
 
   it('Fun Facts: höchstens einer je Seite, aus Saison-Rekorden und Direktvergleich', () => {

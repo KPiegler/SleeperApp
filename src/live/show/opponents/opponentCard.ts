@@ -88,6 +88,12 @@ const GIANT_EDGE = 0.25;
 const RIVALS_MIN_DUELS = 6;
 const CLOSE_DUEL_POINTS = 3;
 const DOMINANCE_WINDOW = 5;
+/** Ab so vielen Duellen sagt ein Schnitt etwas aus; darunter wäre er nur das eine Ergebnis noch einmal. */
+const AVERAGE_MIN_DUELS = 3;
+/** Mehr Zeilen passen im Direktvergleich nicht über die Bauchbinden (Layout-Guide). */
+const MAX_TAPE_ROWS = 7;
+/** Was bei Platzmangel zuerst wegfällt (am wenigsten Aussage neben den anderen Zeilen). */
+const DROP_ORDER = ['Serie', 'Ø Punkte im Duell', 'Ø pro Woche'];
 /** Revanche nur nach knapper Niederlage im letzten Duell; deutlicher = Rückspiel. */
 const REVENGE_MAX_MARGIN = 20;
 
@@ -221,23 +227,35 @@ function chooseMood(
 }
 
 function tapeRows(
+  model: ShowModel,
   matchup: ShowMatchup,
   sides: [ShowSide, ShowSide],
   seeds: [number | null, number | null],
   duels: DuelGame[],
+  currentSeason: string | null,
   streaks: Map<number, TeamStreak>,
   stakes: [TeamStakes, TeamStakes] | null,
 ): TapeRow[] {
   const [first, second] = sides;
   const rows: TapeRow[] = [];
-  if (duels.length > 0) {
+  // Direktvergleich nur so ausführlich, wie es Duelle gibt: ein Spiel ist ein Ergebnis, keine Bilanz und kein Schnitt.
+  const last = duels[duels.length - 1];
+  if (duels.length >= 2) {
     const [winsA, winsB] = wins(duels);
-    rows.push({ label: 'Bilanz', sub: `${duels.length} ${duels.length === 1 ? 'Duell' : 'Duelle'} seit ${duels[0].season}`, values: [String(winsA), String(winsB)], lead: lead(winsA, winsB) });
+    rows.push({ label: 'Bilanz', sub: `${duels.length} Duelle seit ${duels[0].season}`, values: [String(winsA), String(winsB)], lead: lead(winsA, winsB) });
+  }
+  if (duels.length >= AVERAGE_MIN_DUELS) {
     const avgA = average(duels.map((duel) => duel.points[0]));
     const avgB = average(duels.map((duel) => duel.points[1]));
     rows.push({ label: 'Ø Punkte im Duell', sub: null, values: [formatProjection(avgA), formatProjection(avgB)], lead: lead(avgA, avgB) });
-    const last = duels[duels.length - 1];
-    rows.push({ label: 'Letztes Duell', sub: `Week ${last.week} · ${last.season}`, values: [formatProjection(last.points[0]), formatProjection(last.points[1])], lead: lead(last.points[0], last.points[1]) });
+  }
+  if (last) {
+    rows.push({
+      label: duels.length === 1 && last.season === currentSeason ? 'Hinspiel' : 'Letztes Duell',
+      sub: `Week ${last.week} · ${last.season}`,
+      values: [formatProjection(last.points[0]), formatProjection(last.points[1])],
+      lead: lead(last.points[0], last.points[1]),
+    });
   }
   const [seedA, seedB] = seeds;
   rows.push({
@@ -246,10 +264,20 @@ function tapeRows(
     values: [record(first), record(second)],
     lead: seedA != null && seedB != null ? lead(seedB, seedA) : null,
   });
+  const perWeek = (rosterId: number) => {
+    const row = model.baseStandings.find((entry) => entry.rosterId === rosterId);
+    const games = row ? row.wins + row.losses + row.ties : 0;
+    return row && games > 0 ? row.pointsFor / games : null;
+  };
+  const perWeekA = perWeek(first.rosterId);
+  const perWeekB = perWeek(second.rosterId);
   if (stakes) {
     // Schon sicher drin und Freilos noch offen/sicher: das Freilos ist die interessantere Lage.
     const label = (stake: TeamStakes) => (stake.playoffs === 'clinched' && BYE_LABEL[stake.bye]) || PLAYOFF_LABEL[stake.playoffs];
     rows.push({ label: 'Playoffs', sub: null, values: [label(stakes[0]), label(stakes[1])], lead: null, text: true });
+  }
+  if (perWeekA != null && perWeekB != null) {
+    rows.push({ label: 'Ø pro Woche', sub: null, values: [formatProjection(perWeekA), formatProjection(perWeekB)], lead: lead(perWeekA, perWeekB) });
   }
   const streakA = streaks.get(first.rosterId);
   const streakB = streaks.get(second.rosterId);
@@ -262,6 +290,11 @@ function tapeRows(
     rows.push({ label: 'Ergebnis', sub: null, values: [formatProjection(first.points), formatProjection(second.points)], lead: lead(first.points, second.points) });
   } else if (first.winProbability != null) {
     rows.push({ label: 'Siegchance', sub: null, values: [formatPercent(first.winProbability), formatPercent(1 - first.winProbability)], lead: lead(first.winProbability, 1 - first.winProbability) });
+  }
+  for (const label of DROP_ORDER) {
+    if (rows.length <= MAX_TAPE_ROWS) break;
+    const index = rows.findIndex((row) => row.label === label);
+    if (index >= 0) rows.splice(index, 1);
   }
   return rows;
 }
@@ -371,7 +404,7 @@ function buildCard(model: ShowModel, matchup: ShowMatchup, history: LeagueHistor
     favourite: matchup.finished || winA == null || winA === 0.5 ? null : winA > 0.5 ? 0 : 1,
     seeds,
     lantern: mood.kind === 'cellar' && seeds.includes(model.standings.length),
-    rows: tapeRows(matchup, sides, seeds, duels, context.streaks, sideStakes),
+    rows: tapeRows(model, matchup, sides, seeds, duels, history?.current.season ?? null, context.streaks, sideStakes),
     facts: pickFacts(sides, factCandidates(model, sides, duels, context, history)),
   };
 }
