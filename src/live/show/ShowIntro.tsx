@@ -1,27 +1,29 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
+import { introActionForKey } from '../director/shortcuts';
 import { matchupAccents } from './format';
+import { nextIntroStep, previousIntroStep, type DuelPhases, type IntroStep } from './introNav';
 import { EASE_IN_OUT, EASE_OUT, EASE_SLAM, letterContainer, letterVariants, reducedLetterVariants } from './introMotion';
 import { TeamAvatar } from './media';
 import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { buildOpponentCards } from './opponents/opponentCard';
 import type { LeagueHistory } from './opponents/leagueHistory';
-import { OPPONENT_SECONDS, OpponentView } from './opponents/OpponentView';
+import { OpponentView } from './opponents/OpponentView';
 
-type IntroStage = 'league' | 'week' | 'matchups' | 'opponents';
+type IntroStage = 'league' | 'week' | 'matchups';
+const STAGE_ORDER: IntroStage[] = ['league', 'week', 'matchups'];
 
-/** Start der Stufen in Sekunden; nach den Matchups folgen optional die Duelle, danach wischt das Intro raus. */
+/** Start der Stufen in Sekunden. Ohne Duelle endet das Intro auf Zeit, mit Duellen blättert die Regie ab der Liste. */
 const STAGE_START = { league: 0, week: 1.9, matchups: 3.4 };
 const MATCHUP_STAGGER_SEC = 0.32;
 const MATCHUP_HOLD_SEC = 1.5;
+/** Hinweis zum Weiterblättern erscheint, wenn ein Schritt so lange steht. */
+const HINT_DELAY_MS = 4000;
+/** Die ersten Stinger-Türen decken die Matchup-Liste nach 0,38 s; danach wird sie nicht mehr gebraucht. */
+const LIST_COVERED_MS = 600;
 
-/** Ende der Matchup-Stufe = Start der Duelle. */
-function matchupsEndSeconds(matchupCount: number): number {
+function introTotalSeconds(matchupCount: number): number {
   return STAGE_START.matchups + matchupCount * MATCHUP_STAGGER_SEC + MATCHUP_HOLD_SEC;
-}
-
-export function introTotalSeconds(matchupCount: number, opponentCount: number): number {
-  return matchupsEndSeconds(matchupCount) + opponentCount * OPPONENT_SECONDS;
 }
 
 const dateFormatter = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -186,10 +188,28 @@ function MatchupsStage({ model, reduce }: { model: ShowModel; reduce: boolean })
   );
 }
 
+function IntroHint({ step }: { step: IntroStep }) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setVisible(true), HINT_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!visible) return null;
+  const text = step.kind === 'duel' ? '→ oder Klick: weiter · ← zurück · Esc: Intro überspringen' : '→ oder Klick: Duelle starten · Esc: Intro überspringen';
+  return (
+    <motion.span className="ls-intro-hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
+      {text}
+    </motion.span>
+  );
+}
+
+const stepKey = (step: IntroStep) => (step.kind === 'duel' ? `duel-${step.index}-${step.phase}` : step.kind);
+
 /**
  * TV-Opener: Liga-Wappen und Name, "WEEK n" als Kinetik-Schrift, dann slammen alle Matchups als
- * Versus-Karten rein. Mit `opponents` folgt je Matchup die Opponent-View (Stinger-Türen bleiben auf der
- * Diagonale stehen). Ein Klick überspringt. Der Exit (diagonaler Wisch) deckt das Live-Layout auf.
+ * Versus-Karten rein. Ohne Duelle endet das Intro auf Zeit (Klick überspringt). Mit `opponents` steht die
+ * Liste, bis die Regie weiterblättert (→/Klick, ← zurück, Esc überspringt); je Matchup folgt die Opponent-View
+ * in drei Schritten. Der Exit (diagonaler Wisch) deckt das Live-Layout auf.
  */
 export function ShowIntro({
   model,
@@ -197,6 +217,7 @@ export function ShowIntro({
   opponents = false,
   leagueHistory = null,
   ownerMedia = new Map(),
+  keyboard = true,
 }: {
   model: ShowModel;
   onDone: () => void;
@@ -204,48 +225,91 @@ export function ShowIntro({
   opponents?: boolean;
   leagueHistory?: LeagueHistory | null;
   ownerMedia?: Map<number, OwnerMedia>;
+  /** Tasten aus, solange ein Overlay (Einstellungen, Hilfe) offen ist. */
+  keyboard?: boolean;
 }) {
   const reduce = useReducedMotionConfig() ?? false;
-  const [stage, setStage] = useState<IntroStage>('league');
-  const [opponentIndex, setOpponentIndex] = useState(0);
-  const [matchupsCovered, setMatchupsCovered] = useState(false);
-  // Historie kann noch während des Intros eintreffen: Karten neu bauen, Zeitplan (Anzahl) bleibt.
+  const [stage, setStageRaw] = useState<IntroStage>('league');
+  const [step, setStep] = useState<IntroStep>({ kind: 'opening' });
+  const [listCovered, setListCovered] = useState(false);
+  // Historie kann noch während des Intros eintreffen: Karten neu bauen, die Anzahl der Duelle bleibt.
   const cards = useMemo(() => (opponents ? buildOpponentCards(model, leagueHistory) : []), [opponents, model, leagueHistory]);
-  // Während der Exit-Animation ist das Intro noch gemountet: Klick und Timer dürfen nur einmal melden.
+  const presenter = cards.length > 0;
+  const duelPhases = useMemo<DuelPhases>(() => cards.map((card) => (card.facts.length > 0 ? ['face', 'tape', 'facts'] : ['face', 'tape'])), [cards]);
+  // Während der Exit-Animation ist das Intro noch gemountet: Klick, Taste und Timer dürfen nur einmal melden.
   const finishedRef = useRef(false);
-  const finish = () => {
+  const finish = useCallback(() => {
     if (finishedRef.current) return;
     finishedRef.current = true;
     onDone();
-  };
+  }, [onDone]);
+  // Stufen nur vorwärts: ein Sprung per Klick darf von späteren Timern nicht zurückgedreht werden.
+  const advanceStage = useCallback((next: IntroStage) => setStageRaw((current) => (STAGE_ORDER.indexOf(next) > STAGE_ORDER.indexOf(current) ? next : current)), []);
 
   useEffect(() => {
-    const opponentsStart = matchupsEndSeconds(model.matchups.length);
     const timers = [
-      window.setTimeout(() => setStage('week'), STAGE_START.week * 1000),
-      window.setTimeout(() => setStage('matchups'), STAGE_START.matchups * 1000),
-      ...cards.map((_, index) =>
-        window.setTimeout(() => {
-          setStage('opponents');
-          setOpponentIndex(index);
-        }, (opponentsStart + index * OPPONENT_SECONDS) * 1000),
-      ),
-      // Sobald die ersten Türen decken, wird die Matchup-Liste darunter nicht mehr gebraucht.
-      ...(cards.length > 0 ? [window.setTimeout(() => setMatchupsCovered(true), (opponentsStart + 0.6) * 1000)] : []),
-      window.setTimeout(finish, introTotalSeconds(model.matchups.length, cards.length) * 1000),
+      window.setTimeout(() => advanceStage('week'), STAGE_START.week * 1000),
+      window.setTimeout(() => {
+        advanceStage('matchups');
+        setStep((current) => (current.kind === 'opening' ? { kind: 'list' } : current));
+      }, STAGE_START.matchups * 1000),
+      ...(presenter ? [] : [window.setTimeout(finish, introTotalSeconds(model.matchups.length) * 1000)]),
     ];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
     // Zeitplan nur einmal beim Start; neue Daten während des Intros ändern ihn nicht.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const card = cards[opponentIndex];
+  const go = useCallback(
+    (target: IntroStep) => {
+      if (target.kind === 'done') {
+        finish();
+        return;
+      }
+      if (target.kind !== 'opening') advanceStage('matchups');
+      setStep(target);
+    },
+    [advanceStage, finish],
+  );
+  const next = useCallback(() => go(nextIntroStep(step, duelPhases)), [go, step, duelPhases]);
+  const previous = useCallback(() => go(previousIntroStep(step, duelPhases)), [go, step, duelPhases]);
+
+  // Liste unter den ersten Türen ausblenden, sobald sie gedeckt ist; zurück auf die Liste zeigt sie wieder.
+  const inDuel = step.kind === 'duel';
+  useEffect(() => {
+    if (!inDuel) {
+      setListCovered(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setListCovered(true), LIST_COVERED_MS);
+    return () => window.clearTimeout(timer);
+  }, [inDuel]);
+
+  useEffect(() => {
+    if (!keyboard) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+      const action = introActionForKey(event.key);
+      if (!action) return;
+      event.preventDefault();
+      if (action === 'skip') finish();
+      else if (!presenter) finish();
+      else if (action === 'next') next();
+      else previous();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [finish, next, previous, presenter, keyboard]);
+
+  const card = step.kind === 'duel' ? cards[step.index] : undefined;
   const opponentMatchup = card ? model.matchups.find((matchup) => matchup.matchupId === card.matchupId) : undefined;
 
   return (
     <motion.div
       className="ls-intro"
-      onClick={finish}
+      onClick={presenter ? next : finish}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={
@@ -268,25 +332,30 @@ export function ShowIntro({
         {stage === 'league' && <LeagueStage key="league" model={model} reduce={reduce} />}
         {stage === 'week' && <WeekStage key="week" model={model} reduce={reduce} />}
         {/* Bleibt unter den ersten Stinger-Türen stehen, bis sie decken. */}
-        {(stage === 'matchups' || (stage === 'opponents' && !matchupsCovered)) && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
+        {stage === 'matchups' && !(inDuel && listCovered) && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
       </AnimatePresence>
       <div className="ls-ov-layer">
         <AnimatePresence>
-          {stage === 'opponents' && card && opponentMatchup && (
+          {step.kind === 'duel' && card && opponentMatchup && (
             <OpponentView
               key={card.matchupId}
               matchup={opponentMatchup}
               card={card}
-              index={opponentIndex}
+              index={step.index}
               count={cards.length}
               week={model.week}
               ownerMedia={ownerMedia}
+              phase={step.phase}
               reduce={reduce}
             />
           )}
         </AnimatePresence>
       </div>
-      <span className="ls-intro-skip">Klicken zum Überspringen</span>
+      {presenter ? (
+        step.kind !== 'opening' && <IntroHint key={stepKey(step)} step={step} />
+      ) : (
+        <span className="ls-intro-skip">Klicken zum Überspringen</span>
+      )}
     </motion.div>
   );
 }

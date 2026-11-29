@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actionForKey, SHORTCUTS } from './shortcuts';
+import { actionForKey, introActionForKey, SHORTCUTS } from './shortcuts';
 
 describe('show shortcuts', () => {
   it('maps keys to show actions', () => {
@@ -16,6 +16,13 @@ describe('show shortcuts', () => {
     expect(actionForKey('?')).toEqual({ type: 'help' });
     expect(actionForKey('Escape')).toEqual({ type: 'close' });
     expect(actionForKey('x')).toBeNull();
+  });
+
+  it('Intro wie eine Präsentation: Pfeile, Leertaste, Enter und Presenter-Tasten blättern, Esc überspringt', () => {
+    for (const key of ['ArrowRight', 'PageDown', ' ', 'Enter']) expect(introActionForKey(key)).toBe('next');
+    for (const key of ['ArrowLeft', 'PageUp']) expect(introActionForKey(key)).toBe('previous');
+    expect(introActionForKey('Escape')).toBe('skip');
+    expect(introActionForKey('a')).toBeNull();
   });
 
   it('documents every shortcut for the help overlay', () => {
