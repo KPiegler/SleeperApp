@@ -12,7 +12,7 @@ export type OpponentMoodKind =
   | 'spoiler'
   | 'matchball'
   | 'allIn'
-  | 'double'
+  | 'byeVsPlayoffs'
   | 'honour'
   | 'top'
   | 'cellar'
@@ -69,7 +69,7 @@ const EFFECT: Record<OpponentMoodKind, OpponentEffect> = {
   spoiler: 'crack',
   matchball: 'beams',
   allIn: 'clash',
-  double: 'beams',
+  byeVsPlayoffs: 'beams',
   honour: 'none',
   top: 'beams',
   bubble: 'beams',
@@ -163,9 +163,7 @@ function stakesMood(model: ShowModel, sides: [ShowSide, ShowSide], seeds: [numbe
   if (alive(stakeA) && alive(stakeB)) return { kind: 'allIn', title: 'Alles oder nichts', reason: 'Beide brauchen den Sieg für die Playoffs' };
   for (const [team, stake, other, otherStake] of [[first, stakeA, second, stakeB], [second, stakeB, first, stakeA]] as const) {
     if (byeChance(stake) && alive(otherStake)) {
-      const byePart = stake.bye === 'winForBye' ? `Sieg = Freilos für ${team.ownerName}` : `Freilos-Chance für ${team.ownerName}`;
-      const playoffPart = otherStake.playoffs === 'winAndIn' ? `Sieg = Playoffs für ${other.ownerName}` : `Playoff-Chance für ${other.ownerName}`;
-      return { kind: 'double', title: 'Doppelt brisant', reason: `${byePart} · ${playoffPart}` };
+      return { kind: 'byeVsPlayoffs', title: 'Freilos gegen Playoffs', reason: `${team.ownerName} spielt ums Freilos, ${other.ownerName} um die Playoffs` };
     }
   }
   for (const [team, stake] of [[first, stakeA], [second, stakeB]] as const) {
