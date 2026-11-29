@@ -350,12 +350,12 @@ export function OpponentView({
                   transition={{ delay: 0.5 + rowIndex * 0.16, duration: 0.45, ease: EASE_SLAM }}
                 >
                   <span className="ls-ov-mark is-a" style={{ background: row.lead === 0 ? accents[0] : 'transparent' }} />
-                  <span className={`ls-ov-value ${row.lead === 1 ? '' : 'is-lead'}`}>{row.values[0]}</span>
+                  <span className={`ls-ov-value ${row.lead === 1 ? '' : 'is-lead'} ${row.text ? 'is-text' : ''}`}>{row.values[0]}</span>
                   <span className="ls-ov-label">
                     {row.label}
                     {row.sub && <small>{row.sub}</small>}
                   </span>
-                  <span className={`ls-ov-value is-b ${row.lead === 0 ? '' : 'is-lead'}`}>{row.values[1]}</span>
+                  <span className={`ls-ov-value is-b ${row.lead === 0 ? '' : 'is-lead'} ${row.text ? 'is-text' : ''}`}>{row.values[1]}</span>
                   <span className="ls-ov-mark is-b" style={{ background: row.lead === 1 ? accents[1] : 'transparent' }} />
                 </motion.div>
               ))}
