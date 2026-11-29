@@ -296,6 +296,17 @@ export const FEATURES = [
     previewScenario: 'intro',
   },
   {
+    id: 'introOpponents',
+    category: 'motion',
+    title: 'Intro: Duelle',
+    description: 'Nach den Matchups zeigt das Intro jedes Duell als TV-Gegenüberstellung: eigene Bilder groß, Stimmung, Direktvergleich und Fun Facts.',
+    example: '„REVANCHE · Week 6: Lisa verlor mit 3,3 Punkten“, dann Bilanz 6–3, Ø Punkte, letztes Duell, Siegchance.',
+    howToTest: 'Show starten; das Intro läuft rund 10 s pro Matchup länger. Aus = kurzes Intro wie bisher.',
+    defaultEnabled: true,
+    params: [],
+    previewScenario: 'intro',
+  },
+  {
     id: 'teamPalette',
     category: 'layout',
     title: 'Teamfarben',

@@ -6,7 +6,9 @@ import type { LiveEvent } from '../events/types';
 import { FEATURES } from '../settings/registry';
 import { LiveShow } from './LiveShow';
 import { SHORTCUTS } from '../director/shortcuts';
-import { buildMockPlayers, createMockShowModel, MOCK_OWNER_MEDIA, MOCK_REASONS, swapSeeds } from './mockModel';
+import { buildMockPlayers, createMockShowModel, createPlaceholderOwnerMedia, MOCK_OWNER_MEDIA, MOCK_REASONS, swapSeeds } from './mockModel';
+import { fantasyAccent } from './format';
+import { createMockLeagueHistory } from './opponents/mockHistory';
 import { STORY_DEMO_PLAYERS, STORY_DEMOS, storyDemoEvents } from './storyDemos';
 import type { ShowModel } from './model';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -179,7 +181,7 @@ function mockCommand(state: DirectorState, command: DirectorCommand, matchupIds:
  * der Tabellen-Moment und die Tastenübersicht, in Rahmen von 720p bis 1440p.
  * URL-Parameter für Screenshots: `size`, `phase`, `view=conference|ticker`, `transition=stinger|wipe|sweep|fade`, `focus`, `insert`, `hold` (Sekunden
  * für Inserts), `swap` (Tabellen-Moment nach dem Laden), `combo=chip|upgrade|swap|wipe|playoff` (Kombi-Demo), `help`, `bare`, `reduced`, `stale`, `inactive` (Matchup-IDs, z.B. `4,5`),
- * `tv=bar|panel|paused` (TV-Sync-Leiste, Mess-Dialog, pausierter Zustand).
+ * `tv=bar|panel|paused` (TV-Sync-Leiste, Mess-Dialog, pausierter Zustand), `media=placeholder` (Platzhalter-Teambilder für den Opponent-View).
  */
 export function ShowPreview() {
   const search = useMemo(readSearch, []);
@@ -193,6 +195,8 @@ export function ShowPreview() {
   /** Platz-Tausche der Tabelle, nacheinander angewendet (z.B. [[5, 7], [4, 5]]). */
   const [seatSwaps, setSeatSwaps] = useState<Array<[number, number]>>([]);
   const [helpOpen, setHelpOpen] = useState(search.has('help'));
+  const ownerMedia = useMemo(() => (search.get('media') === 'placeholder' ? createPlaceholderOwnerMedia(fantasyAccent) : MOCK_OWNER_MEDIA), [search]);
+  const leagueHistory = useMemo(createMockLeagueHistory, []);
   const tvMode = search.get('tv');
   const previewTv = useMemo(() => {
     if (!tvMode) return null;
@@ -350,7 +354,8 @@ export function ShowPreview() {
         onDirectorCommand={onDirectorCommand}
         activeInsert={activeInsert}
         onInsertDone={onInsertDone}
-        ownerMedia={MOCK_OWNER_MEDIA}
+        ownerMedia={ownerMedia}
+        leagueHistory={leagueHistory}
         players={players}
         features={features}
         phase={phase}

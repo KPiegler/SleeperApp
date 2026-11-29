@@ -3260,12 +3260,475 @@
 
 .ls-intro-skip {
   position: absolute;
+  z-index: 20;
   right: 1.5em;
   bottom: 1.2em;
   font-size: clamp(11px, 1.3cqh, 22px);
   font-weight: 650;
   letter-spacing: 0.08em;
   color: var(--ls-ink-3);
+}
+
+/* Opponent-View im Intro (sketch-v20): Stinger-Türen bleiben auf der Diagonale stehen. Intro-Ausnahme: 900, Großbuchstaben, Glow. */
+.ls-ov-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.ls-ov,
+.ls-ov-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.ls-ov {
+  font-size: clamp(12px, min(1.95cqh, 1.12cqw), 44px);
+}
+
+.ls-ov-half,
+.ls-ov-fill,
+.ls-ov-shade,
+.ls-ov-dim,
+.ls-ov-seam {
+  position: absolute;
+  inset: 0;
+}
+
+.ls-ov-half {
+  overflow: hidden;
+}
+
+.ls-ov-half.is-muted {
+  filter: saturate(0.4);
+}
+
+.ls-ov-half.is-a .ls-ov-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 75%, var(--ls-deep)), color-mix(in srgb, var(--accent) 30%, var(--ls-deep)));
+}
+
+.ls-ov-half.is-b .ls-ov-fill {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 30%, var(--ls-deep)), color-mix(in srgb, var(--accent) 75%, var(--ls-deep)));
+}
+
+.ls-ov-ghost {
+  position: absolute;
+  bottom: -12%;
+  font-size: 30em;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(244, 246, 251, 0.1);
+}
+
+.ls-ov-half.is-a .ls-ov-ghost {
+  left: -2%;
+}
+
+.ls-ov-half.is-b .ls-ov-ghost {
+  right: -2%;
+}
+
+.ls-ov-media {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  width: 60%;
+  place-items: center;
+}
+
+.ls-ov-half.is-a .ls-ov-media {
+  left: -4%;
+}
+
+.ls-ov-half.is-b .ls-ov-media {
+  right: -4%;
+}
+
+.ls-ov-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.ls-ov-crest {
+  width: 15em;
+  height: 15em;
+  margin-bottom: 6em;
+  font-size: 1.6em;
+  box-shadow: 0 0 0 0.18em var(--ls-ink), 0 0 3em rgba(7, 11, 20, 0.6);
+}
+
+.ls-ov-shade {
+  background: linear-gradient(180deg, transparent 45%, rgba(7, 11, 20, 0.9) 92%);
+}
+
+.ls-ov-dim {
+  background: var(--ls-deep);
+  pointer-events: none;
+}
+
+.ls-ov-seam {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ls-ov-seam line,
+.ls-ov-crack {
+  fill: none;
+  stroke: var(--ls-ink);
+  stroke-width: 0.45em;
+  vector-effect: non-scaling-stroke;
+  filter: drop-shadow(0 0 0.6em rgba(244, 246, 251, 0.55));
+}
+
+.ls-ov-crack {
+  stroke-width: 0.35em;
+  stroke-linejoin: bevel;
+}
+
+.ls-ov-bug {
+  position: absolute;
+  top: 1.4em;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 1.05em;
+  font-weight: 850;
+  letter-spacing: 0.35em;
+  text-transform: uppercase;
+  color: #a5b4fc;
+  text-shadow: 0 2px 8px rgba(7, 11, 20, 0.8);
+}
+
+.ls-ov-mood {
+  position: absolute;
+  top: 3.4em;
+  left: 0;
+  right: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.6em;
+}
+
+.ls-ov-mood-word {
+  display: flex;
+  margin: 0;
+  color: var(--ls-ink);
+  font-size: 5.2em;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 0.06em 0.3em rgba(7, 11, 20, 0.6);
+}
+
+.ls-ov-reason {
+  font-size: 1.1em;
+  letter-spacing: 0.2em;
+  white-space: nowrap;
+}
+
+.ls-ov-vs {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4em;
+  height: 4em;
+  margin: -2em 0 0 -2em;
+  font-size: 3.6em;
+}
+
+.ls-ov-plate,
+.ls-ov-fact {
+  position: absolute;
+  bottom: 3.4em;
+  display: grid;
+  gap: 0.5em;
+}
+
+.ls-ov-plate.is-a,
+.ls-ov-fact.is-a {
+  left: 4%;
+  justify-items: start;
+}
+
+.ls-ov-plate.is-b,
+.ls-ov-fact.is-b {
+  right: 4%;
+  justify-items: end;
+  text-align: right;
+}
+
+.ls-ov-team {
+  max-width: 12em;
+  font-size: 3.4em;
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+  text-wrap: balance;
+  text-shadow: 0 0.05em 0.3em rgba(7, 11, 20, 0.6);
+}
+
+.ls-ov-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.ls-ov-owner {
+  font-size: 1.25em;
+  font-weight: 700;
+  color: var(--ls-ink-2);
+}
+
+.ls-ov-pill {
+  padding: 0.3em 0.9em 0.3em 0.7em;
+  font-size: 1em;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ls-deep);
+  background: var(--ls-ink);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.6em) 100%, 0 100%);
+}
+
+.is-b > .ls-ov-pill,
+.is-b .ls-ov-meta .ls-ov-pill {
+  padding: 0.3em 0.7em 0.3em 0.9em;
+  clip-path: polygon(0.6em 0, 100% 0, 100% 100%, 0 100%);
+}
+
+.ls-ov-pill.is-tone {
+  color: var(--on-accent);
+  background: var(--accent);
+}
+
+.ls-ov-seed {
+  position: absolute;
+  top: 2.6em;
+  font-size: 7em;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  text-shadow: 0 0 0.25em rgba(7, 11, 20, 0.6);
+}
+
+.ls-ov-seed.is-a {
+  left: 4%;
+}
+
+.ls-ov-seed.is-b {
+  right: 4%;
+}
+
+.ls-ov-beam {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  width: 22%;
+  background: linear-gradient(90deg, transparent, rgba(244, 246, 251, 0.22), transparent);
+  transform: skewX(-18deg);
+}
+
+.ls-ov-beam.is-a {
+  left: 8%;
+}
+
+.ls-ov-beam.is-b {
+  right: 8%;
+}
+
+.ls-ov-shard {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.4em;
+  height: 3em;
+  background: var(--ls-ink);
+  clip-path: polygon(50% 0, 100% 40%, 60% 100%, 0 70%);
+}
+
+.ls-ov-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.4em;
+  height: 6em;
+  margin: -9em 0 0 -0.2em;
+  background: var(--ls-ink);
+  box-shadow: 0 0 1em rgba(244, 246, 251, 0.7);
+  transform-origin: 50% 9em;
+}
+
+.ls-ov-dust {
+  position: absolute;
+  bottom: 2%;
+  width: 8em;
+  height: 8em;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(198, 208, 227, 0.5), transparent 70%);
+}
+
+.ls-ov-lantern-slot {
+  position: absolute;
+  top: 64%;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.ls-ov-lantern {
+  padding: 0.3em 0.9em;
+  font-size: 1.4em;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ls-deep);
+  background: #f87171;
+}
+
+.ls-ov-tape {
+  position: absolute;
+  top: 13.2em;
+  left: 50%;
+  display: grid;
+  width: 44em;
+  margin-left: -22em;
+  gap: 0.45em;
+}
+
+.ls-ov-tape-title {
+  justify-self: center;
+  margin-bottom: 0.4em;
+}
+
+.ls-ov-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 13em 1fr;
+  align-items: center;
+  height: 3.5em;
+  padding: 0 2em;
+  background: rgba(7, 11, 20, 0.86);
+  clip-path: polygon(1.2em 0, 100% 0, calc(100% - 1.2em) 100%, 0 100%);
+}
+
+.ls-ov-value {
+  font-size: 2.2em;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ls-ink-3);
+}
+
+.ls-ov-value.is-b {
+  text-align: right;
+}
+
+.ls-ov-value.is-lead {
+  color: var(--ls-ink);
+}
+
+.ls-ov-label {
+  display: grid;
+  font-size: 0.85em;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.2em;
+  text-align: center;
+  text-transform: uppercase;
+  color: var(--ls-ink-3);
+}
+
+.ls-ov-label small {
+  font-size: 0.95em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.ls-ov-mark {
+  position: absolute;
+  top: 0.55em;
+  bottom: 0.55em;
+  width: 0.35em;
+}
+
+.ls-ov-mark.is-a {
+  left: 1.4em;
+}
+
+.ls-ov-mark.is-b {
+  right: 1.4em;
+}
+
+.ls-ov-fact {
+  width: 34em;
+}
+
+.ls-ov-fact-body {
+  display: grid;
+  gap: 0.35em;
+  padding: 1em 1.3em;
+  border-radius: 0.6em;
+  background: rgba(7, 11, 20, 0.88);
+}
+
+.ls-ov-fact-value {
+  font-size: 2.6em;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.ls-ov-fact-text {
+  font-size: 1.15em;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ls-ink-2);
+}
+
+.ls-ov-fact-source {
+  font-size: 0.8em;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: var(--ls-ink-3);
+}
+
+.ls-ov-progress {
+  position: absolute;
+  bottom: 1.2em;
+  left: 50%;
+  display: flex;
+  gap: 0.4em;
+  transform: translateX(-50%);
+}
+
+.ls-ov-progress i {
+  width: 2.4em;
+  height: 0.3em;
+  border-radius: 999px;
+  background: rgba(244, 246, 251, 0.25);
+}
+
+.ls-ov-progress i.is-on {
+  background: var(--ls-ink);
+}
+
+.ls-ov-flash {
+  pointer-events: none;
 }
 
 /* Recap */

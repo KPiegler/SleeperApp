@@ -1,35 +1,30 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence, motion, stagger, useReducedMotionConfig, type Variants } from 'motion/react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { AnimatePresence, motion, useReducedMotionConfig } from 'motion/react';
 import { matchupAccents } from './format';
+import { EASE_IN_OUT, EASE_OUT, EASE_SLAM, letterContainer, letterVariants, reducedLetterVariants } from './introMotion';
 import { TeamAvatar } from './media';
-import type { ShowMatchup, ShowModel } from './model';
+import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
+import { buildOpponentCards } from './opponents/opponentCard';
+import type { LeagueHistory } from './opponents/leagueHistory';
+import { OPPONENT_SECONDS, OpponentView } from './opponents/OpponentView';
 
-const EASE_OUT: [number, number, number, number] = [0.16, 1, 0.3, 1];
-const EASE_SLAM: [number, number, number, number] = [0.22, 1, 0.36, 1];
-const EASE_IN_OUT: [number, number, number, number] = [0.77, 0, 0.175, 1];
+type IntroStage = 'league' | 'week' | 'matchups' | 'opponents';
 
-type IntroStage = 'league' | 'week' | 'matchups';
-
-/** Start der Stufen in Sekunden; das Ende ist `INTRO_TOTAL_SEC`, danach wischt das Intro raus. */
-const STAGE_START: Record<IntroStage, number> = { league: 0, week: 1.9, matchups: 3.4 };
+/** Start der Stufen in Sekunden; nach den Matchups folgen optional die Duelle, danach wischt das Intro raus. */
+const STAGE_START = { league: 0, week: 1.9, matchups: 3.4 };
 const MATCHUP_STAGGER_SEC = 0.32;
 const MATCHUP_HOLD_SEC = 1.5;
 
-function introTotalSeconds(matchupCount: number): number {
+/** Ende der Matchup-Stufe = Start der Duelle. */
+function matchupsEndSeconds(matchupCount: number): number {
   return STAGE_START.matchups + matchupCount * MATCHUP_STAGGER_SEC + MATCHUP_HOLD_SEC;
 }
 
+export function introTotalSeconds(matchupCount: number, opponentCount: number): number {
+  return matchupsEndSeconds(matchupCount) + opponentCount * OPPONENT_SECONDS;
+}
+
 const dateFormatter = new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
-
-const letterContainer: Variants = {
-  hidden: {},
-  show: { transition: { delayChildren: stagger(0.035, { startDelay: 0.45 }) } },
-};
-
-const letterVariants: Variants = {
-  hidden: { opacity: 0, y: '110%' },
-  show: { opacity: 1, y: '0%', transition: { duration: 0.6, ease: EASE_OUT } },
-};
 
 function LeagueCrest({ model }: { model: ShowModel }) {
   return (
@@ -53,10 +48,10 @@ function LeagueStage({ model, reduce }: { model: ShowModel; reduce: boolean }) {
         <span className="ls-intro-crest-ring" />
         <LeagueCrest model={model} />
       </motion.div>
-      <motion.h1 className="ls-intro-league-name" aria-label={model.leagueName} variants={letterContainer} initial="hidden" animate="show">
+      <motion.h1 className="ls-intro-league-name" aria-label={model.leagueName} variants={letterContainer(0.45)} initial="hidden" animate="show">
         {Array.from(model.leagueName.toUpperCase()).map((letter, index) => (
           <span key={`${letter}-${index}`} className="ls-intro-letter-mask">
-            <motion.span className="ls-intro-letter" variants={reduce ? { hidden: { opacity: 0 }, show: { opacity: 1 } } : letterVariants}>
+            <motion.span className="ls-intro-letter" variants={reduce ? reducedLetterVariants : letterVariants}>
               {letter === ' ' ? ' ' : letter}
             </motion.span>
           </span>
@@ -193,11 +188,29 @@ function MatchupsStage({ model, reduce }: { model: ShowModel; reduce: boolean })
 
 /**
  * TV-Opener: Liga-Wappen und Name, "WEEK n" als Kinetik-Schrift, dann slammen alle Matchups als
- * Versus-Karten rein. Ein Klick überspringt. Der Exit (diagonaler Wisch) deckt das Live-Layout auf.
+ * Versus-Karten rein. Mit `opponents` folgt je Matchup die Opponent-View (Stinger-Türen bleiben auf der
+ * Diagonale stehen). Ein Klick überspringt. Der Exit (diagonaler Wisch) deckt das Live-Layout auf.
  */
-export function ShowIntro({ model, onDone }: { model: ShowModel; onDone: () => void }) {
+export function ShowIntro({
+  model,
+  onDone,
+  opponents = false,
+  leagueHistory = null,
+  ownerMedia = new Map(),
+}: {
+  model: ShowModel;
+  onDone: () => void;
+  /** Duelle nach den Matchups zeigen (Einstellung „Intro: Duelle“). */
+  opponents?: boolean;
+  leagueHistory?: LeagueHistory | null;
+  ownerMedia?: Map<number, OwnerMedia>;
+}) {
   const reduce = useReducedMotionConfig() ?? false;
   const [stage, setStage] = useState<IntroStage>('league');
+  const [opponentIndex, setOpponentIndex] = useState(0);
+  const [matchupsCovered, setMatchupsCovered] = useState(false);
+  // Historie kann noch während des Intros eintreffen: Karten neu bauen, Zeitplan (Anzahl) bleibt.
+  const cards = useMemo(() => (opponents ? buildOpponentCards(model, leagueHistory) : []), [opponents, model, leagueHistory]);
   // Während der Exit-Animation ist das Intro noch gemountet: Klick und Timer dürfen nur einmal melden.
   const finishedRef = useRef(false);
   const finish = () => {
@@ -207,15 +220,27 @@ export function ShowIntro({ model, onDone }: { model: ShowModel; onDone: () => v
   };
 
   useEffect(() => {
+    const opponentsStart = matchupsEndSeconds(model.matchups.length);
     const timers = [
       window.setTimeout(() => setStage('week'), STAGE_START.week * 1000),
       window.setTimeout(() => setStage('matchups'), STAGE_START.matchups * 1000),
-      window.setTimeout(finish, introTotalSeconds(model.matchups.length) * 1000),
+      ...cards.map((_, index) =>
+        window.setTimeout(() => {
+          setStage('opponents');
+          setOpponentIndex(index);
+        }, (opponentsStart + index * OPPONENT_SECONDS) * 1000),
+      ),
+      // Sobald die ersten Türen decken, wird die Matchup-Liste darunter nicht mehr gebraucht.
+      ...(cards.length > 0 ? [window.setTimeout(() => setMatchupsCovered(true), (opponentsStart + 0.6) * 1000)] : []),
+      window.setTimeout(finish, introTotalSeconds(model.matchups.length, cards.length) * 1000),
     ];
     return () => timers.forEach((timer) => window.clearTimeout(timer));
     // Zeitplan nur einmal beim Start; neue Daten während des Intros ändern ihn nicht.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const card = cards[opponentIndex];
+  const opponentMatchup = card ? model.matchups.find((matchup) => matchup.matchupId === card.matchupId) : undefined;
 
   return (
     <motion.div
@@ -242,8 +267,25 @@ export function ShowIntro({ model, onDone }: { model: ShowModel; onDone: () => v
       <AnimatePresence mode="wait">
         {stage === 'league' && <LeagueStage key="league" model={model} reduce={reduce} />}
         {stage === 'week' && <WeekStage key="week" model={model} reduce={reduce} />}
-        {stage === 'matchups' && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
+        {/* Bleibt unter den ersten Stinger-Türen stehen, bis sie decken. */}
+        {(stage === 'matchups' || (stage === 'opponents' && !matchupsCovered)) && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
       </AnimatePresence>
+      <div className="ls-ov-layer">
+        <AnimatePresence>
+          {stage === 'opponents' && card && opponentMatchup && (
+            <OpponentView
+              key={card.matchupId}
+              matchup={opponentMatchup}
+              card={card}
+              index={opponentIndex}
+              count={cards.length}
+              week={model.week}
+              ownerMedia={ownerMedia}
+              reduce={reduce}
+            />
+          )}
+        </AnimatePresence>
+      </div>
       <span className="ls-intro-skip">Klicken zum Überspringen</span>
     </motion.div>
   );
