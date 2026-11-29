@@ -94,7 +94,7 @@ Radius: tiles/cards 14, panels 18, live rows/chips 12, small pills 999. Nested r
 | live, own unit off field (H6) | Spotlight: one-line row under "Live · Gegner hat den Ball", photo 34, muted name, pos · team · clock, points 28 muted; Konferenz: text-colour line; Ticker: idle tile |
 | just scored | live row with live tint + ring for 1.5 s, then normal |
 | done | one small line: pos, #no, name, points (muted) |
-| pre | one small line: pos, #no, name, kickoff (dim) |
+| pre | one small line: pos, #no, name, kickoff, projection (dim). Spotlight: kickoff 15 + „Proj.“ 15 + number 21 condensed 600; Konferenz: kickoff 16 + number 20, no label; Ticker: kickoff replaces position, projection in the points place 24 condensed 400. No projection → kickoff only (friend feedback 2026-11-29; owner OK pending) |
 Order inside a side (Spotlight, Konferenz): live on field, live off field, done, pre. All starters always visible, except a collapsed inactive Konferenz widget (header only, owner 2026-11-28).
 Photos: Sleeper CDN `sleepercdn.com/content/nfl/players/thumb/{id}.jpg` (DEF: `sleepercdn.com/images/team_logos/nfl/{abbr}.png`), fallback ESPN headshot, then initials. Undocumented by Sleeper (docs list avatars only) → fallback chain mandatory.
 

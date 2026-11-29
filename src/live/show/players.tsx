@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { motion } from 'motion/react';
 import { espnHeadshotUrl } from '../../lib/espnMedia';
 import { formatPoints, formatProjection } from './format';
@@ -143,15 +144,36 @@ export function IdleRow({ player, players }: { player: ShowPlayer; players: Show
   );
 }
 
-function lineValue(player: ShowPlayer): string {
-  if (player.status === 'pre') return player.gameClock ?? 'offen';
+/** Anstoßzeit eines Spielers, der noch nicht spielt. */
+export function kickoffLabel(player: ShowPlayer): string {
+  return player.gameClock ?? 'offen';
+}
+
+/** Spielt noch nicht und hat eine Projektion: die Zeile zeigt Anstoß und Projektion statt nur den Anstoß. */
+export function hasUpcomingProjection(player: ShowPlayer): player is ShowPlayer & { projection: number } {
+  return player.status === 'pre' && player.projection != null;
+}
+
+function lineValue(player: ShowPlayer): ReactNode {
+  if (hasUpcomingProjection(player)) {
+    return (
+      <>
+        <span className="ls-line-kickoff">{kickoffLabel(player)}</span>
+        <span className="ls-line-proj">
+          <small>Proj. </small>
+          {formatProjection(player.projection)}
+        </span>
+      </>
+    );
+  }
+  if (player.status === 'pre') return kickoffLabel(player);
   if (player.status === 'bye') return 'Bye';
   return formatPoints(player.points);
 }
 
 /**
- * Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff. `compact` (Konferenz): nur Name und
- * Wert. Live-Spieler an der Seitenlinie (Konferenz) stehen in Textfarbe, fertige gedämpft, offene dim.
+ * Eine ruhige Zeile: Position, #Nummer, Name, Punkte bzw. Kickoff + Projektion. `compact` (Konferenz): nur
+ * Name und Wert. Live-Spieler an der Seitenlinie (Konferenz) stehen in Textfarbe, fertige gedämpft, offene dim.
  */
 export function SmallLine({ player, shared, compact = false }: { player: ShowPlayer; shared: boolean; compact?: boolean }) {
   const ids = usePlayerLayoutIds(player.playerId, shared);

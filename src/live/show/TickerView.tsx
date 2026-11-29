@@ -1,6 +1,6 @@
 import type { DirectorCommand } from '../director/types';
-import { formatPoints } from './format';
-import { paceClass } from './players';
+import { formatPoints, formatProjection } from './format';
+import { hasUpcomingProjection, kickoffLabel, paceClass } from './players';
 import { PointsDelta } from './pointsDelta';
 import type { ShowMatchup, ShowPlayer, ShowSide } from './model';
 import { ResultBox } from './ResultBox';
@@ -20,11 +20,13 @@ function surname(player: ShowPlayer): string {
 
 /**
  * Ein Spieler im Ticker (sketch-v11): Zustand über Fläche + Schriftgewicht. Live mit Ball orange
- * getönt und fett, Red Zone stärker getönt, Seitenlinie neutral, fertig blass, offen nur Umriss.
+ * getönt und fett, Red Zone stärker getönt, Seitenlinie neutral, fertig blass, offen nur Umriss. Offen mit
+ * Projektion: Anstoß rückt an die Stelle der Position, die Projektion an die der Punkte.
  */
 function TickerTile({ player, showRedZone }: { player: ShowPlayer; showRedZone: boolean }) {
   const state = tileState(player);
   const redZone = showRedZone && state === 'live' && player.redZone != null;
+  const upcoming = hasUpcomingProjection(player);
   return (
     <li className={`ls-ttile is-${state} ${redZone ? 'is-rz' : ''}`}>
       <span className="ls-ttile-name">
@@ -37,13 +39,23 @@ function TickerTile({ player, showRedZone }: { player: ShowPlayer; showRedZone: 
             <span className="ls-ttile-long">Red Zone</span>
             <span className="ls-ttile-short">RZ</span>
           </>
+        ) : upcoming ? (
+          kickoffLabel(player)
         ) : (
-          player.position ?? ''
+          (player.position ?? '')
         )}
       </span>
       <span className={`ls-ttile-pt ${paceClass(player)}`}>
         <PointsDelta playerId={player.playerId} />
-        {player.status === 'pre' ? (player.gameClock ?? 'offen') : player.status === 'bye' ? 'Bye' : formatPoints(player.points)}
+        {upcoming ? (
+          <span className="ls-ttile-proj">{formatProjection(player.projection)}</span>
+        ) : player.status === 'pre' ? (
+          kickoffLabel(player)
+        ) : player.status === 'bye' ? (
+          'Bye'
+        ) : (
+          formatPoints(player.points)
+        )}
       </span>
     </li>
   );

@@ -741,6 +741,20 @@
   font-weight: 400;
 }
 
+/* Spielt noch nicht: Anstoß, daneben die Projektion als Zahl in Punkte-Schrift (dim wie die ganze Zeile). */
+.ls-line-proj {
+  margin-left: calc(var(--u) * 12);
+  font-family: var(--num);
+  font-size: calc(var(--u) * 21);
+  font-weight: 600;
+}
+
+.ls-line-proj small {
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: calc(var(--u) * 15);
+  font-weight: 400;
+}
+
 /* Spotlight-Dichte (showDensity.ts, gegen die gemessene Spaltenhöhe): kleinere Fotos und weniger
    Zeilenabstand, die Schrift bleibt über der Lesbarkeitsgrenze. */
 .ls-spot.is-compact .ls-live-rows,
@@ -1039,6 +1053,16 @@
   font-size: calc(var(--u) * 16);
 }
 
+/* Konferenz: halbe Widget-Breite, also Projektion ohne Label und mit kleinerem Abstand. */
+.ls-line.is-compact .ls-line-proj {
+  margin-left: calc(var(--u) * 8);
+  font-size: calc(var(--u) * 20);
+}
+
+.ls-line.is-compact .ls-line-proj small {
+  display: none;
+}
+
 /* Playoff-Rennen als sechstes Widget. */
 .ls-conf-col > .ls-panel {
   padding: calc(var(--u) * 16) calc(var(--u) * 20);
@@ -1240,6 +1264,11 @@
   font-family: 'Segoe UI', system-ui, sans-serif;
   font-size: calc(var(--u) * 16);
   font-weight: 400;
+}
+
+.ls-ttile-proj {
+  font-family: var(--num);
+  font-size: calc(var(--u) * 24);
 }
 
 /* Rechte Spalte */
