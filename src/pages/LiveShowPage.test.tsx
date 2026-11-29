@@ -38,7 +38,7 @@ const league = {
   settings: { playoff_week_start: 15, playoff_teams: 1 },
 };
 const nflState = { week: 12, season: '2026', season_type: 'regular', display_week: 12 };
-const leagueData = { teams, players, league, nflState, users: [], usersById: new Map(), loading: false, error: null, reload: () => {} };
+const leagueData = { teams, players, league, nflState, seasons: [{ leagueId: 'L1', season: '2026' }], users: [], usersById: new Map(), loading: false, error: null, reload: () => {} };
 
 vi.mock('../context/LeagueDataContext', () => ({ useLeagueData: () => leagueData }));
 vi.mock('../api/playersCache', () => ({ getPlayersFor: async () => players }));
@@ -96,6 +96,11 @@ vi.mock('../api/sleeper', () => ({
     getWeekStats: async () => ({}),
     getProjections: async () => [],
     getTransactions: async () => [],
+    getLeague: async () => league,
+    getRosters: async () => [
+      { roster_id: 1, owner_id: 'u1' },
+      { roster_id: 2, owner_id: 'u2' },
+    ],
   },
 }));
 vi.mock('../api/espn', () => ({ espn: { getScoreboard: async () => scoreboard, getSummary: async () => summary } }));

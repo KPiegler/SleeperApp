@@ -19,6 +19,7 @@ import { PlayoffPanel } from './PlayoffPanel';
 import { RecapShow } from './RecapShow';
 import { ResultBoxes } from './ResultBox';
 import { ShowIntro } from './ShowIntro';
+import type { LeagueHistory } from './opponents/leagueHistory';
 import { MatchupSpotlight } from './Spotlight';
 import { TickerView } from './TickerView';
 import { TopBar } from './TopBar';
@@ -38,6 +39,8 @@ export interface LiveShowProps {
   activeInsert: AlertMoment | null;
   onInsertDone: () => void;
   ownerMedia: Map<number, OwnerMedia>;
+  /** Saisons der Liga für Direktvergleich und Fun Facts im Intro; null bis geladen. */
+  leagueHistory?: LeagueHistory | null;
   players: ShowPlayersMap;
   features: ShowFeatures;
   phase: ShowPhase;
@@ -76,6 +79,7 @@ export function LiveShow({
   activeInsert,
   onInsertDone,
   ownerMedia,
+  leagueHistory = null,
   players,
   features,
   phase,
@@ -218,7 +222,16 @@ export function LiveShow({
               )}
 
               <AnimatePresence>
-                {phase === 'intro' && introEnabled && <ShowIntro key="intro" model={model} onDone={onIntroDone} />}
+                {phase === 'intro' && introEnabled && (
+                  <ShowIntro
+                    key="intro"
+                    model={model}
+                    onDone={onIntroDone}
+                    opponents={features.isEnabled('introOpponents')}
+                    leagueHistory={leagueHistory}
+                    ownerMedia={ownerMedia}
+                  />
+                )}
               </AnimatePresence>
               <AnimatePresence>
                 {phase === 'recap' && recapEnabled && (

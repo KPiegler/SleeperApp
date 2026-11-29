@@ -665,6 +665,22 @@ export function createMockShowModel(overrides: Partial<ShowModel> = {}): ShowMod
 
 export const MOCK_OWNER_MEDIA = new Map<number, OwnerMedia>();
 
+/**
+ * Platzhalter für hochgeladene Teambilder (Vorschau `?media=placeholder`): Foto-artige Fläche in Teamfarbe mit
+ * Silhouette und Hinweis, damit der Opponent-View das große, randlose Bild zeigt.
+ */
+export function createPlaceholderOwnerMedia(accentFor: (rosterId: number) => string): Map<number, OwnerMedia> {
+  return new Map(
+    TEAMS.map((team) => {
+      const color = accentFor(team.rosterId);
+      const monogram = team.teamName.split(/\s+/).map((word) => word[0]).join('').slice(0, 2).toUpperCase();
+      const stripes = Array.from({ length: 22 }, (_, index) => `<line x1='${index * 80 - 500}' y1='0' x2='${index * 80 + 100}' y2='1080'/>`).join('');
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1160 1080'><rect width='1160' height='1080' fill='${color}'/><rect width='1160' height='1080' fill='#070b14' fill-opacity='.35'/><g stroke='#f4f6fb' stroke-opacity='.06' stroke-width='22'>${stripes}</g><g fill='#070b14' fill-opacity='.62'><circle cx='580' cy='380' r='170'/><path d='M200 1080 C200 760 380 600 580 600 C780 600 960 760 960 1080 Z'/></g><text x='580' y='420' text-anchor='middle' font-family='Segoe UI, system-ui, sans-serif' font-weight='900' font-size='120' fill='${color}'>${monogram}</text><text x='580' y='1040' text-anchor='middle' font-family='Segoe UI, system-ui, sans-serif' font-weight='700' font-size='30' fill='#f4f6fb' fill-opacity='.8'>Platzhalter · eigenes Bild</text></svg>`;
+      return [team.rosterId, { imageUrl: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, soundUrl: null }];
+    }),
+  );
+}
+
 /** Gründe, wie die Regie sie liefern würde (orange Zeile auf Karten und Tiles). */
 export const MOCK_REASONS: Record<number, string> = {
   1: 'Touchdown Kelce · vor 40 s',

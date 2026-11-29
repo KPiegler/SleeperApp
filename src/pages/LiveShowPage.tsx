@@ -8,6 +8,7 @@ import { realFeed } from '../live/feed/realFeed';
 import { useShowFeed } from '../live/feed/useShowFeed';
 import { SettingsPanel } from '../live/settings/SettingsPanel';
 import { useOwnerMedia } from '../live/settings/mediaStore';
+import { useLeagueHistory } from '../live/show/opponents/useLeagueHistory';
 import { getParam, isEnabled, useFeatureSettings } from '../live/settings/store';
 import type { FeatureId } from '../live/settings/registry';
 import { LiveShow } from '../live/show/LiveShow';
@@ -38,6 +39,7 @@ export function LiveShowPage() {
   const { feed, feedWeek, sim, tv, loading: feedLoading, error: feedError, restartSim } = useShowFeed();
   const controller = useLiveShow(feed ?? realFeed, feed ? feedWeek : null);
   const ownerMedia = useOwnerMedia();
+  const leagueHistory = useLeagueHistory();
   const [started, setStarted] = useState(false);
   const [phase, setPhase] = useState<ShowPhase>('intro');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -199,6 +201,7 @@ export function LiveShowPage() {
         activeInsert={activeInsert}
         onInsertDone={controller.finishInsert}
         ownerMedia={ownerMedia}
+        leagueHistory={leagueHistory}
         players={controller.players}
         features={showFeatures}
         phase={phase}
