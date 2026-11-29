@@ -11,6 +11,7 @@ const fakeSocket = {
   onStatus: () => () => {},
   onStat: () => () => {},
   onActivity: () => () => {},
+  onPlay: () => () => {},
   close: vi.fn(),
 };
 vi.mock('../../api/sleeperSocket', () => ({ connectSleeperLiveSocket: vi.fn(() => fakeSocket) }));

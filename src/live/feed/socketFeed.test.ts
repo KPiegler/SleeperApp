@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SleeperLiveSocket, SleeperLiveStat, SleeperSocketStatus } from '../../api/sleeperSocket';
+import type { SleeperLivePlay, SleeperLiveSocket, SleeperLiveStat, SleeperSocketStatus } from '../../api/sleeperSocket';
 import type { SleeperMatchup, WeekStats } from '../../api/types';
 import { createSocketFeed } from './socketFeed';
 import type { LiveFeed } from './types';
@@ -9,6 +9,7 @@ const SCORING = { rec: 1, rec_yd: 0.1, rec_td: 6 };
 function createFakeSocket() {
   const statListeners = new Set<(stat: SleeperLiveStat) => void>();
   const activityListeners = new Set<() => void>();
+  const playListeners = new Set<(play: SleeperLivePlay) => void>();
   const statusListeners = new Set<() => void>();
   let status: SleeperSocketStatus = 'live';
   const socket: SleeperLiveSocket = {
@@ -16,6 +17,7 @@ function createFakeSocket() {
     onStatus: (listener) => (statusListeners.add(listener), () => statusListeners.delete(listener)),
     onStat: (listener) => (statListeners.add(listener), () => statListeners.delete(listener)),
     onActivity: (listener) => (activityListeners.add(listener), () => activityListeners.delete(listener)),
+    onPlay: (listener) => (playListeners.add(listener), () => playListeners.delete(listener)),
     close: vi.fn(),
   };
   return {
@@ -25,6 +27,7 @@ function createFakeSocket() {
         listener({ season: '2026', seasonType: 'regular', week: 13, gameId: 'g1', lastModified: Date.now(), ...stat }),
       ),
     pushActivity: () => activityListeners.forEach((listener) => listener()),
+    pushPlay: (play: SleeperLivePlay) => playListeners.forEach((listener) => listener(play)),
     setStatus: (next: SleeperSocketStatus) => {
       status = next;
       statusListeners.forEach((listener) => listener());
@@ -106,6 +109,67 @@ describe('createSocketFeed', () => {
     fake.setStatus('connecting');
     fake.setStatus('live');
     expect((await feed.getWeekStats('2026', 13)).wr1).toEqual({ rec: 5, rec_yd: 50 });
+  });
+
+  describe('statOrigins (TV-Sync releases points together with their play)', () => {
+    const setup = () => {
+      const fake = createFakeSocket();
+      const feed = createSocketFeed({ base: createBase(), socket: fake.socket, season: '2026', scoring: SCORING });
+      return { fake, feed };
+    };
+
+    it('ties a stat push to the latest play of its game that had started when the push arrived', () => {
+      const { fake, feed } = setup();
+      const now = Date.now();
+      fake.pushPlay({ playId: '1:g1', gameId: 'g1', startedAt: now - 70_000 });
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 29_000 });
+      fake.pushPlay({ playId: '9:g2', gameId: 'g2', startedAt: now - 5_000 });
+      fake.pushStat({ playerId: 'wr1', stats: { rec: 6, rec_td: 1 } });
+      expect(feed.statOrigins?.(13).get('wr1')).toEqual({ receivedAt: now, playStartedAt: now - 29_000 });
+    });
+
+    it('follows a corrected start time of a play', () => {
+      const { fake, feed } = setup();
+      const now = Date.now();
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 40_000 });
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 20_000 });
+      fake.pushStat({ playerId: 'wr1', stats: { rec: 6 } });
+      expect(feed.statOrigins?.(13).get('wr1')?.playStartedAt).toBe(now - 20_000);
+    });
+
+    it('does not use a play announced after the push: its points cannot come from a play that has not run yet', async () => {
+      const { fake, feed } = setup();
+      const now = Date.now();
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 29_000 });
+      fake.pushStat({ playerId: 'wr1', stats: { rec: 6 } });
+      await vi.advanceTimersByTimeAsync(2_000);
+      fake.pushPlay({ playId: '3:g1', gameId: 'g1', startedAt: now - 1_000 });
+      expect(feed.statOrigins?.(13).get('wr1')?.playStartedAt).toBe(now - 29_000);
+    });
+
+    it('names no play when the game has none, the last one is older than 90 s, or the push carries no game', () => {
+      const { fake, feed } = setup();
+      const now = Date.now();
+      fake.pushStat({ playerId: 'wr1', stats: { rec: 6 } });
+      fake.pushPlay({ playId: '1:g1', gameId: 'g1', startedAt: now - 91_000 });
+      fake.pushStat({ playerId: 'te1', stats: { rec: 6 } });
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 10_000 });
+      fake.pushStat({ playerId: 'rb2', gameId: null, stats: { rec: 1 } });
+      const origins = feed.statOrigins?.(13);
+      expect(origins?.get('wr1')).toEqual({ receivedAt: now, playStartedAt: null });
+      expect(origins?.get('te1')?.playStartedAt).toBeNull();
+      expect(origins?.get('rb2')?.playStartedAt).toBeNull();
+    });
+
+    it('forgets plays after a reconnect, because plays may have been missed in the gap', () => {
+      const { fake, feed } = setup();
+      const now = Date.now();
+      fake.pushPlay({ playId: '2:g1', gameId: 'g1', startedAt: now - 29_000 });
+      fake.setStatus('offline');
+      fake.setStatus('live');
+      fake.pushStat({ playerId: 'wr1', stats: { rec: 6 } });
+      expect(feed.statOrigins?.(13).get('wr1')?.playStartedAt).toBeNull();
+    });
   });
 
   it('notifies subscribers batched: stats after 1 s, plays after 5 s', () => {

@@ -431,6 +431,7 @@ export const FEATURES = [
       { key: 'startDelaySec', label: 'Start-Verzögerung bis zur ersten Messung', type: 'number', default: 60, min: 0, max: 600, step: 5, unit: 's' },
       { key: 'marginSec', label: 'Sicherheitsabstand auf die Messung', type: 'number', default: 3, min: 0, max: 15, step: 1, unit: 's' },
       { key: 'revealAfterSnapSec', label: 'Spielzug gilt als gezeigt nach Snap', type: 'number', default: 10, min: 0, max: 30, step: 1, unit: 's' },
+      { key: 'pointsWithPlay', label: 'Punkte zusammen mit dem Spielzug zeigen (aus: erst nach Eingang, ca. 20 s nach dem Alert)', type: 'boolean', default: true },
     ],
   },
   // Simulation

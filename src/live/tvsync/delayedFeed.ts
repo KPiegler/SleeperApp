@@ -1,7 +1,9 @@
 import type { EspnScoreboard, EspnSummary } from '../../api/espn';
 import type { SleeperMatchup, WeekStats } from '../../api/types';
+import { withPlayerPoints } from '../feed/matchupPoints';
 import type { FeedChange, LiveFeed, ScoreboardParams } from '../feed/types';
 import type { BufferPersistence, SerializedBuffer } from './bufferStore';
+import { EarlyReleases } from './earlyRelease';
 import { PlayLog } from './playLog';
 import { KeyedTimeline, SnapshotTimeline } from './timeline';
 import type { TvClock } from './tvClock';
@@ -41,6 +43,12 @@ const scoreboardKey = (params: ScoreboardParams) => `${params.week}:${params.yea
  * Hält die gesamte Live-Datenquelle um die TV-Verzögerung zurück: ein Mitschnitt fragt die echte
  * Quelle im Hintergrund ab und puffert jede Antwort; Show, Regie, Alerts und Ton lesen nur den Stand
  * zur TV-Zeit (`clock.now()`). Nur die laufende Woche wird verzögert, Vorwochen/Projektionen nicht.
+ *
+ * Punkte und Stats puffert die Zeitachse nach Eingang - Sleeper liefert sie aber erst 20-40 s nach dem
+ * Snap, der Spielzug selbst gilt schon `revealAfterSnapMs` nach dem Snap als gezeigt. Nennt die Quelle zu
+ * einem Stand den Spielzug (`statOrigins`), gilt er deshalb schon ab dessen Freigabe (`EarlyReleases`):
+ * Alert und Punkte landen zusammen, nie bevor der TV den Spielzug gezeigt hat. Nicht gespeichert: nach
+ * einem Reload gilt für die laufenden Sekunden wieder der Eingang.
  */
 export function createDelayedFeed(options: {
   base: LiveFeed;
@@ -49,16 +57,25 @@ export function createDelayedFeed(options: {
   /** Spieltag des Puffers (Liga, Saison, Woche) - ein anderer Spieltag verwirft den gespeicherten. */
   scope: string;
   revealAfterSnapMs: () => number;
+  /** Punkte und Stats zusammen mit ihrem Spielzug freigeben statt nach Eingang (Einstellung, live umschaltbar). */
+  releasePointsWithPlay: () => boolean;
   persistence?: BufferPersistence;
   realNow?: () => number;
 }): DelayedFeed {
-  const { base, clock, liveWeek, scope, revealAfterSnapMs, persistence } = options;
+  const { base, clock, liveWeek, scope, revealAfterSnapMs, releasePointsWithPlay, persistence } = options;
   const realNow = options.realNow ?? Date.now;
 
   const scoreboards = new Map<string, SnapshotTimeline<EspnScoreboard>>();
   const matchups = new Map<string, SnapshotTimeline<SleeperMatchup[]>>();
   const weekStats = new Map<string, KeyedTimeline<Record<string, number>>>();
   const playLogs = new Map<string, PlayLog>();
+  /** Je Matchup-/Stats-Schlüssel: Punkte bzw. Stats einzelner Spieler, die vor ihrem Eingang gelten. */
+  const earlyPoints = new Map<string, EarlyReleases<number>>();
+  const earlyStats = new Map<string, EarlyReleases<Record<string, number>>>();
+  /** Je Schlüssel: Eingang des neuesten schon ausgewerteten Push-Stands. */
+  const originsSeenUntil = new Map<string, number>();
+  const patchedMatchups = new Map<string, { snapshot: SleeperMatchup[]; early: ReadonlyMap<string, number>; value: SleeperMatchup[] }>();
+  const patchedStats = new Map<string, { snapshot: WeekStats; early: ReadonlyMap<string, Record<string, number>>; value: WeekStats }>();
 
   /** Was der Mitschnitt regelmäßig abfragt (gelernt aus den Anfragen der Show). */
   const trackedScoreboards = new Map<string, ScoreboardParams>();
@@ -119,17 +136,78 @@ export function createDelayedFeed(options: {
       afterRecord(getOrCreate(scoreboards, key, () => new SnapshotTimeline()).record(realNow(), board));
     });
 
+  /**
+   * Push-Stände, die seit der letzten Antwort eingegangen sind und zu einem Spielzug gehören: ihr Wert aus
+   * dieser Antwort gilt ab der Freigabe des Spielzugs. Der Spielzug ist der letzte, der beim Eingang lief -
+   * der Stand kann nur aus ihm oder einem früheren stammen, die Freigabe ist also nie zu früh. Pushes, die
+   * am gepufferten Wert nichts ändern (Snap-Zähler ticken mit jedem Spielzug), lösen nichts aus.
+   */
+  const releaseWithPlay = <V>(
+    seenKey: string,
+    week: number,
+    receivedAt: number,
+    releases: EarlyReleases<V>,
+    valueOf: (playerId: string) => V | undefined,
+    bufferedOf: (playerId: string) => V | undefined,
+  ) => {
+    const origins = base.statOrigins?.(week);
+    if (!origins) return;
+    const seenUntil = originsSeenUntil.get(seenKey) ?? Number.NEGATIVE_INFINITY;
+    let newest = seenUntil;
+    for (const [playerId, origin] of origins) {
+      if (origin.receivedAt <= seenUntil) continue;
+      newest = Math.max(newest, origin.receivedAt);
+      if (origin.playStartedAt === null || !releasePointsWithPlay()) continue;
+      const value = valueOf(playerId);
+      if (value === undefined || JSON.stringify(value) === JSON.stringify(bufferedOf(playerId))) continue;
+      releases.add(playerId, origin.playStartedAt + revealAfterSnapMs(), receivedAt, value);
+    }
+    originsSeenUntil.set(seenKey, newest);
+  };
+
   const recordMatchups = (key: string, leagueId: string, week: number) =>
     once(`matchups:${key}`, async () => {
       const value = await base.getMatchups(leagueId, week);
-      afterRecord(getOrCreate(matchups, key, () => new SnapshotTimeline()).record(realNow(), value));
+      const receivedAt = realNow();
+      const timeline = getOrCreate(matchups, key, () => new SnapshotTimeline());
+      const pointsIn = (snapshot: SleeperMatchup[] | undefined) => (playerId: string) =>
+        snapshot?.find((matchup) => matchup.players_points?.[playerId] !== undefined)?.players_points?.[playerId];
+      releaseWithPlay(`matchups:${key}`, week, receivedAt, getOrCreate(earlyPoints, key, () => new EarlyReleases()), pointsIn(value), pointsIn(timeline.latest()));
+      afterRecord(timeline.record(receivedAt, value));
     });
 
   const recordStats = (key: string, season: string, week: number) =>
     once(`stats:${key}`, async () => {
       const value = await base.getWeekStats(season, week);
-      afterRecord(getOrCreate(weekStats, key, () => new KeyedTimeline()).record(realNow(), value));
+      const receivedAt = realNow();
+      const timeline = getOrCreate(weekStats, key, () => new KeyedTimeline());
+      const buffered = timeline.at(Number.POSITIVE_INFINITY);
+      releaseWithPlay(`stats:${key}`, week, receivedAt, getOrCreate(earlyStats, key, () => new EarlyReleases()), (playerId) => value[playerId], (playerId) => buffered?.[playerId]);
+      afterRecord(timeline.record(receivedAt, value));
     });
+
+  /** Matchups zur TV-Zeit `time`: Puffer-Stand plus vorgezogene Punkte; gleiche Identität, solange nichts Neues gilt. */
+  const matchupsAt = (key: string, time: number): SleeperMatchup[] | undefined => {
+    const snapshot = matchups.get(key)?.at(time);
+    const early = earlyPoints.get(key)?.activeAt(time);
+    if (!snapshot || !early || early.size === 0) return snapshot;
+    const cached = patchedMatchups.get(key);
+    if (cached && cached.snapshot === snapshot && cached.early === early) return cached.value;
+    const value = snapshot.map((matchup) => withPlayerPoints(matchup, early));
+    patchedMatchups.set(key, { snapshot, early, value });
+    return value;
+  };
+
+  const weekStatsAt = (key: string, time: number): WeekStats | undefined => {
+    const snapshot = weekStats.get(key)?.at(time);
+    const early = earlyStats.get(key)?.activeAt(time);
+    if (!snapshot || !early || early.size === 0) return snapshot;
+    const cached = patchedStats.get(key);
+    if (cached && cached.snapshot === snapshot && cached.early === early) return cached.value;
+    const value: WeekStats = { ...snapshot, ...Object.fromEntries(early) };
+    patchedStats.set(key, { snapshot, early, value });
+    return value;
+  };
 
   const recordSummary = (eventId: string) =>
     once(`summary:${eventId}`, async () => {
@@ -226,7 +304,11 @@ export function createDelayedFeed(options: {
     const now = clock.now();
     for (const waiter of [...waiters]) if (waiter.check()) waiters.delete(waiter);
 
-    const statsSignature = [...[...matchups].map(([key, t]) => `${key}=${t.versionAt(now)}`), ...[...weekStats].map(([key, t]) => `${key}=${t.versionAt(now)}`)].join('|');
+    const statsSignature = [
+      ...[...matchups].map(([key, t]) => `${key}=${t.versionAt(now)}`),
+      ...[...weekStats].map(([key, t]) => `${key}=${t.versionAt(now)}`),
+      ...[...earlyPoints, ...earlyStats].map(([key, releases]) => `${key}+${releases.versionAt(now)}`),
+    ].join('|');
     const playsSignature = [...[...scoreboards].map(([key, t]) => `${key}=${t.versionAt(now)}`), ...[...playLogs].map(([key, log]) => `${key}=${log.versionAt(now)}`)].join('|');
     const statsChanged = statsSignature !== lastStatsSignature;
     const playsChanged = playsSignature !== lastPlaysSignature;
@@ -235,7 +317,7 @@ export function createDelayedFeed(options: {
     if (statsChanged) listeners.forEach((listener) => listener('stats'));
     if (playsChanged) listeners.forEach((listener) => listener('plays'));
 
-    for (const timeline of [...scoreboards.values(), ...matchups.values(), ...weekStats.values()]) timeline.prune(now);
+    for (const timeline of [...scoreboards.values(), ...matchups.values(), ...weekStats.values(), ...earlyPoints.values(), ...earlyStats.values()]) timeline.prune(now);
     emitStatus();
     persist();
   }
@@ -270,7 +352,7 @@ export function createDelayedFeed(options: {
         trackedMatchups.set(key, { leagueId, week });
         quietly(recordMatchups(key, leagueId, week));
       }
-      return waitFor(() => matchups.get(key)?.at(clock.now()));
+      return waitFor(() => matchupsAt(key, clock.now()));
     },
 
     async getWeekStats(season, week): Promise<WeekStats> {
@@ -281,7 +363,7 @@ export function createDelayedFeed(options: {
         trackedStats.set(key, { season, week });
         quietly(recordStats(key, season, week));
       }
-      return waitFor(() => weekStats.get(key)?.at(clock.now()));
+      return waitFor(() => weekStatsAt(key, clock.now()));
     },
 
     getProjections: (season, week) => base.getProjections(season, week),

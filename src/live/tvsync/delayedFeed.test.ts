@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EspnPlay, EspnScoreboard, EspnSummary } from '../../api/espn';
 import type { SleeperMatchup } from '../../api/types';
-import type { FeedChange, LiveFeed } from '../feed/types';
+import type { FeedChange, LiveFeed, StatOrigin } from '../feed/types';
 import type { BufferPersistence, SerializedBuffer } from './bufferStore';
 import { createDelayedFeed } from './delayedFeed';
 import type { DelayedFeed } from './delayedFeed';
@@ -18,6 +18,7 @@ const play = (id: string, snapAt: number): EspnPlay => ({ id, type: { text: 'Pas
 function fakeBase() {
   const state = { points: 0, summary: { drives: { current: { plays: [] as EspnPlay[] } } } as EspnSummary };
   const listeners = new Set<(change: FeedChange) => void>();
+  const origins = new Map<string, StatOrigin>();
   const matchups = (): SleeperMatchup[] => [
     { roster_id: 1, matchup_id: 1, points: state.points, players: ['p1'], starters: ['p1'], players_points: { p1: state.points } },
   ];
@@ -35,6 +36,7 @@ function fakeBase() {
     getProjections: vi.fn(async () => []),
     getScoreboard: vi.fn(async () => board()),
     getSummary: vi.fn(async () => state.summary),
+    statOrigins: () => origins,
     subscribe(listener) {
       listeners.add(listener);
       return () => {
@@ -42,7 +44,7 @@ function fakeBase() {
       };
     },
   };
-  return { base, state, push: (change: FeedChange) => listeners.forEach((listener) => listener(change)) };
+  return { base, state, origins, push: (change: FeedChange) => listeners.forEach((listener) => listener(change)) };
 }
 
 function memoryPersistence(): BufferPersistence & { stored: { scope: string; buffer: SerializedBuffer; savedAt: number } | null } {
@@ -59,8 +61,21 @@ function memoryPersistence(): BufferPersistence & { stored: { scope: string; buf
 }
 
 const feeds: DelayedFeed[] = [];
-function delayed(base: LiveFeed, clock = new TvClock(initialTvClockState(DELAY_MS, Date.now())), persistence?: BufferPersistence) {
-  const feed = createDelayedFeed({ base, clock, liveWeek: LIVE_WEEK, scope: 'L1:2026:13', revealAfterSnapMs: () => REVEAL_MS, persistence });
+function delayed(
+  base: LiveFeed,
+  clock = new TvClock(initialTvClockState(DELAY_MS, Date.now())),
+  persistence?: BufferPersistence,
+  releasePointsWithPlay = true,
+) {
+  const feed = createDelayedFeed({
+    base,
+    clock,
+    liveWeek: LIVE_WEEK,
+    scope: 'L1:2026:13',
+    revealAfterSnapMs: () => REVEAL_MS,
+    releasePointsWithPlay: () => releasePointsWithPlay,
+    persistence,
+  });
   feeds.push(feed);
   return feed;
 }
@@ -179,6 +194,75 @@ describe('createDelayedFeed', () => {
     await vi.advanceTimersByTimeAsync(1_500);
     expect((await feed.getMatchups('L1', 13))[0].points).toBe(8);
     expect(changes).toContain('stats');
+  });
+
+  describe('points together with their play', () => {
+    /** Snap bei T0+61 s, Sleeper liefert die Punkte `statLagMs` später; die Quelle nennt den Spielzug dazu. */
+    async function touchdown(options: { statLagMs: number; playKnown?: boolean; releasePointsWithPlay?: boolean }) {
+      const { base, state, origins, push } = fakeBase();
+      const feed = delayed(base, undefined, undefined, options.releasePointsWithPlay ?? true);
+      const changes: FeedChange[] = [];
+      feed.subscribe?.((change) => changes.push(change));
+      void feed.getMatchups('L1', 13).catch(() => {});
+      void feed.getWeekStats('2026', 13).catch(() => {});
+      await vi.advanceTimersByTimeAsync(61_000);
+      const snapAt = Date.now();
+      await vi.advanceTimersByTimeAsync(options.statLagMs);
+      state.points = 7;
+      origins.set('p1', { receivedAt: Date.now(), playStartedAt: options.playKnown === false ? null : snapAt });
+      push('stats');
+      await vi.advanceTimersByTimeAsync(0);
+      changes.length = 0;
+      const pointsAfter = async (sinceSnapMs: number) => {
+        await vi.advanceTimersByTimeAsync(snapAt + sinceSnapMs - Date.now());
+        return { points: (await feed.getMatchups('L1', 13))[0].players_points?.p1, total: (await feed.getMatchups('L1', 13))[0].points, stats: (await feed.getWeekStats('2026', 13)).p1 };
+      };
+      return { pointsAfter, changes };
+    }
+
+    it('shows the points when the TV has shown the play (snap + delay + reveal), not when Sleeper delivered them', async () => {
+      const { pointsAfter, changes } = await touchdown({ statLagMs: 30_000 });
+      // TV zeigt den Snap bei +60 s, der Spielzug gilt bei +70 s als gezeigt; nach Eingang wären es +90 s.
+      expect(await pointsAfter(69_000)).toEqual({ points: 0, total: 0, stats: { pts: 0 } });
+      expect(changes).not.toContain('stats');
+      expect(await pointsAfter(71_000)).toEqual({ points: 7, total: 7, stats: { pts: 7 } });
+      expect(changes).toContain('stats');
+      expect(await pointsAfter(95_000)).toEqual({ points: 7, total: 7, stats: { pts: 7 } });
+    });
+
+    it('shows points that arrive after the TV has shown the play right away instead of one more delay later', async () => {
+      const { pointsAfter } = await touchdown({ statLagMs: 80_000 });
+      expect((await pointsAfter(81_000)).points).toBe(7);
+    });
+
+    it('ignores a push that changes neither points nor stats (snap counts tick with every play)', async () => {
+      const { base, origins, push } = fakeBase();
+      const feed = delayed(base);
+      const changes: FeedChange[] = [];
+      feed.subscribe?.((change) => changes.push(change));
+      void feed.getMatchups('L1', 13).catch(() => {});
+      void feed.getWeekStats('2026', 13).catch(() => {});
+      await vi.advanceTimersByTimeAsync(61_000);
+      const before = await feed.getMatchups('L1', 13);
+      changes.length = 0;
+      origins.set('p1', { receivedAt: Date.now(), playStartedAt: Date.now() - 80_000 });
+      push('stats');
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(changes).not.toContain('stats');
+      expect(await feed.getMatchups('L1', 13)).toBe(before);
+    });
+
+    it('keeps the arrival time when the source names no play', async () => {
+      const { pointsAfter } = await touchdown({ statLagMs: 30_000, playKnown: false });
+      expect((await pointsAfter(89_000)).points).toBe(0);
+      expect((await pointsAfter(91_000)).points).toBe(7);
+    });
+
+    it('keeps the arrival time when the setting is off', async () => {
+      const { pointsAfter } = await touchdown({ statLagMs: 30_000, releasePointsWithPlay: false });
+      expect((await pointsAfter(89_000)).points).toBe(0);
+      expect((await pointsAfter(91_000)).points).toBe(7);
+    });
   });
 
   it('passes earlier weeks, projections and other seasons straight through', async () => {

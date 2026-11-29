@@ -9,6 +9,12 @@ export const SLEEPER_SOCKET_URL = 'wss://gateway.sleeper.app/public_socket';
 export const SLEEPER_SCORE_TOPICS = ['score:nfl', 'score:nfl:genius'] as const;
 /** Beide Kanäle schicken jeden Stat-Push identisch (live gesehen 27.11.) - wie sleeper.com nur einen auswerten. */
 const STATS_TOPIC = 'score:nfl';
+/**
+ * Spielzüge mit Startzeit kommen aus dem Genius-Kanal: `time` ist dort ESPNs `wallclock` (DEN@PIT 27.11.:
+ * 113 von 128 Plays auf ±1 s gleich, nie früher). `score:nfl` schickt eigene Puls-Einträge mit anderen IDs.
+ */
+const PLAYS_TOPIC = 'score:nfl:genius';
+const PLAY_EVENTS: readonly string[] = ['new_play', 'updated_play'];
 
 export type SleeperSocketStatus = 'connecting' | 'live' | 'offline';
 
@@ -24,10 +30,20 @@ export interface SleeperLiveStat {
   lastModified: number;
 }
 
+/** Ein Spielzug aus `new_play`/`updated_play`: nur, was die TV-Sync braucht. */
+export interface SleeperLivePlay {
+  playId: string;
+  gameId: string;
+  /** Start des Spielzugs (Snap) in ms; kann sich mit einem Update noch ändern. */
+  startedAt: number;
+}
+
 export interface SleeperLiveSocket {
   status(): SleeperSocketStatus;
   onStatus(listener: () => void): () => void;
   onStat(listener: (stat: SleeperLiveStat) => void): () => void;
+  /** Spielzug gemeldet oder aktualisiert (Genius-Kanal). */
+  onPlay(listener: (play: SleeperLivePlay) => void): () => void;
   /** Spielstand/Spielzug geändert (score_updated, new_play, updated_play, deleted_play). */
   onActivity(listener: () => void): () => void;
   close(): void;
@@ -80,6 +96,16 @@ export function parseLiveStat(payload: unknown, receivedAt: number): SleeperLive
   };
 }
 
+/** Prüft und normalisiert eine `new_play`/`updated_play`-Nachricht; ohne ID, Spiel oder Startzeit → null. */
+export function parseLivePlay(payload: unknown): SleeperLivePlay | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const raw = payload as Record<string, unknown>;
+  const startedAt = toNumber(raw.time);
+  if (typeof raw.play_id !== 'string' || startedAt === null) return null;
+  if (typeof raw.game_id !== 'string' && typeof raw.game_id !== 'number') return null;
+  return { playId: raw.play_id, gameId: String(raw.game_id), startedAt };
+}
+
 const defaultSocketFactory: SocketFactory = (url, params) => new Socket(url, { params });
 
 /** Verbindet sich mit Sleepers Score-Kanälen; Reconnect und Rejoin übernimmt der Phoenix-Client. */
@@ -89,6 +115,7 @@ export function connectSleeperLiveSocket(options: { socketFactory?: SocketFactor
   const statusListeners = new Set<() => void>();
   const statListeners = new Set<(stat: SleeperLiveStat) => void>();
   const activityListeners = new Set<() => void>();
+  const playListeners = new Set<(play: SleeperLivePlay) => void>();
   let status: SleeperSocketStatus = 'connecting';
   let closed = false;
 
@@ -107,7 +134,14 @@ export function connectSleeperLiveSocket(options: { socketFactory?: SocketFactor
         if (stat) statListeners.forEach((listener) => listener(stat));
       });
     }
-    for (const event of ACTIVITY_EVENTS) channel.on(event, () => activityListeners.forEach((listener) => listener()));
+    for (const event of ACTIVITY_EVENTS) {
+      const carriesPlay = topic === PLAYS_TOPIC && PLAY_EVENTS.includes(event);
+      channel.on(event, (payload) => {
+        const play = carriesPlay ? parseLivePlay(payload) : null;
+        if (play) playListeners.forEach((listener) => listener(play));
+        activityListeners.forEach((listener) => listener());
+      });
+    }
     channel.onError(() => {
       joinedTopics.delete(topic);
       if (!closed) setStatus(joinedTopics.size > 0 ? 'live' : 'connecting');
@@ -143,6 +177,7 @@ export function connectSleeperLiveSocket(options: { socketFactory?: SocketFactor
     onStatus: (listener) => listen(statusListeners, listener),
     onStat: (listener) => listen(statListeners, listener),
     onActivity: (listener) => listen(activityListeners, listener),
+    onPlay: (listener) => listen(playListeners, listener),
     close() {
       closed = true;
       channels.forEach((channel) => channel.leave());
@@ -151,6 +186,7 @@ export function connectSleeperLiveSocket(options: { socketFactory?: SocketFactor
       statusListeners.clear();
       statListeners.clear();
       activityListeners.clear();
+      playListeners.clear();
     },
   };
 }

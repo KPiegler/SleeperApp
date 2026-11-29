@@ -1,6 +1,6 @@
 import type { Socket } from 'phoenix';
 import { describe, expect, it, vi } from 'vitest';
-import { connectSleeperLiveSocket, parseLiveStat, SLEEPER_SCORE_TOPICS, SLEEPER_SOCKET_URL } from './sleeperSocket';
+import { connectSleeperLiveSocket, parseLivePlay, parseLiveStat, SLEEPER_SCORE_TOPICS, SLEEPER_SOCKET_URL } from './sleeperSocket';
 
 describe('parseLiveStat', () => {
   const payload = {
@@ -68,6 +68,35 @@ describe('parseLiveStat', () => {
       Date.parse('2026-11-29T18:00:00Z'),
     );
     expect(parseLiveStat({ ...payload, last_modified: undefined }, 42)?.lastModified).toBe(42);
+  });
+});
+
+describe('parseLivePlay', () => {
+  it('parses a real new_play payload from score:nfl:genius (DEN@PIT, 27 Nov 2026): id, game and start time', () => {
+    const real = {
+      play_stats: [],
+      play_id: '503:202611228',
+      game_id: '202611228',
+      updated_at: 1795811635213,
+      season: '2026',
+      season_type: 'regular',
+      sport: 'nfl',
+      provider: 'genius',
+      week: 12,
+      sequence: 36,
+      metadata: { type: 'Play', play_state: 'in_progress', is_scoring_play: false },
+      time: 1795811634000,
+      date: '2026-11-27',
+    };
+    expect(parseLivePlay(real)).toEqual({ playId: '503:202611228', gameId: '202611228', startedAt: 1795811634000 });
+  });
+
+  it('rejects payloads without id, game or start time', () => {
+    const play = { play_id: '1:g', game_id: 'g', time: 5 };
+    expect(parseLivePlay({ ...play, play_id: undefined })).toBeNull();
+    expect(parseLivePlay({ ...play, game_id: null })).toBeNull();
+    expect(parseLivePlay({ ...play, time: 'x' })).toBeNull();
+    expect(parseLivePlay(null)).toBeNull();
   });
 });
 
@@ -154,6 +183,22 @@ describe('connectSleeperLiveSocket', () => {
     expect(onStat).toHaveBeenCalledTimes(1);
     expect(onStat.mock.calls[0][0]).toMatchObject({ playerId: '1', week: 13, lastModified: 7 });
     expect(onActivity).toHaveBeenCalledTimes(4);
+  });
+
+  it('forwards plays only from score:nfl:genius (its start time equals ESPN wallclock), new and updated', () => {
+    const fake = createFakePhoenix();
+    const live = connectSleeperLiveSocket({ socketFactory: () => fake.socket });
+    const onPlay = vi.fn();
+    live.onPlay(onPlay);
+    const play = { play_id: '503:g', game_id: 'g', time: 1000 };
+    fake.channels.get('score:nfl')?.handlers.get('new_play')?.({ ...play, play_id: 'pulse' });
+    fake.channels.get('score:nfl:genius')?.handlers.get('new_play')?.(play);
+    fake.channels.get('score:nfl:genius')?.handlers.get('updated_play')?.({ ...play, time: 2000 });
+    fake.channels.get('score:nfl:genius')?.handlers.get('new_play')?.({});
+    expect(onPlay.mock.calls.map(([parsed]) => parsed)).toEqual([
+      { playId: '503:g', gameId: 'g', startedAt: 1000 },
+      { playId: '503:g', gameId: 'g', startedAt: 2000 },
+    ]);
   });
 
   it('close() leaves channels, disconnects and silences listeners', () => {

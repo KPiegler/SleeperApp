@@ -32,6 +32,21 @@ export interface LiveFeed {
   subscribe?(listener: (change: FeedChange) => void): () => void;
   /** Optional: true, solange Push-Daten in Echtzeit kommen (Sleeper-Socket verbunden). */
   realtime?(): boolean;
+  /**
+   * Optional (Push-Quelle): woher der neueste Push-Stand je Spieler stammt. Damit gibt die TV-Sync Punkte
+   * zusammen mit ihrem Spielzug frei statt erst nach ihrem Eingang.
+   */
+  statOrigins?(week: number): ReadonlyMap<string, StatOrigin>;
+}
+
+export interface StatOrigin {
+  /** Eingang des Push-Stands (Echtzeit-ms). */
+  receivedAt: number;
+  /**
+   * Start des letzten Spielzugs im Spiel des Spielers, der beim Eingang schon lief: der Stand stammt aus
+   * diesem oder einem früheren Spielzug, nie aus einem späteren. null = kein passender Spielzug bekannt.
+   */
+  playStartedAt: number | null;
 }
 
 export type FeedChange = 'stats' | 'plays';

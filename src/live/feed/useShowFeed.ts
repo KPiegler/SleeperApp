@@ -179,6 +179,7 @@ export function useShowFeed(): ShowFeedState {
       liveWeek: { season: liveWeek.season, week: liveWeek.week },
       scope: `${leagueId}:${liveWeek.season}:${liveWeek.week}`,
       revealAfterSnapMs: () => getParam<number>('tvSync', 'revealAfterSnapSec') * 1000,
+      releasePointsWithPlay: () => getParam<boolean>('tvSync', 'pointsWithPlay'),
       persistence: indexedDbBufferPersistence,
     });
     setTvFeed(created);
