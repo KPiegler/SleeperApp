@@ -4,14 +4,39 @@ const ATHLETES_BASE = 'https://site.web.api.espn.com/apis/common/v3/sports/footb
 export interface EspnSituation {
   isRedZone?: boolean;
   possession?: string;
+  downDistanceText?: string;
+  /** Nur in Play-Daten (Summary/Simulation); das Live-Scoreboard liefert stattdessen `yardLine`. */
+  yardsToEndzone?: number;
+  /** 1-4; -1 = kein Snap angesetzt (nach Score, vor Kickoff). */
+  down?: number;
+  distance?: number;
+  /** 0-100 ab der Goal Line des Heimteams (live verifiziert 27.11.2026). */
+  yardLine?: number;
+  lastPlay?: { type?: { text?: string } };
+}
+
+export interface EspnCompetitor {
+  id?: string;
+  homeAway?: 'home' | 'away';
+  score?: string;
+  team: { abbreviation: string; color?: string; alternateColor?: string };
 }
 
 export interface EspnScoreboardEvent {
   id: string;
-  status: { type: { state: 'pre' | 'in' | 'post' } };
+  date?: string;
+  status: {
+    displayClock?: string;
+    /** Restzeit im Viertel in Sekunden. */
+    clock?: number;
+    period?: number;
+    /** `name` z.B. STATUS_IN_PROGRESS, STATUS_END_PERIOD, STATUS_HALFTIME, STATUS_FINAL. */
+    type: { state: 'pre' | 'in' | 'post'; name?: string; shortDetail?: string };
+  };
   competitions: Array<{
-    competitors: Array<{ id?: string; team: { abbreviation: string } }>;
+    competitors: EspnCompetitor[];
     situation?: EspnSituation;
+    broadcasts?: Array<{ names?: string[] }>;
   }>;
 }
 
@@ -20,11 +45,28 @@ export interface EspnScoreboard {
   events: EspnScoreboardEvent[];
 }
 
+export interface EspnFieldPosition {
+  yardsToEndzone?: number;
+  downDistanceText?: string;
+  team?: { id?: string };
+}
+
 export interface EspnPlay {
   id: string;
   type: { text: string };
   text: string;
   statYardage?: number;
+  sequenceNumber?: string;
+  wallclock?: string;
+  period?: { number: number };
+  clock?: { displayValue: string };
+  homeScore?: number;
+  awayScore?: number;
+  scoringPlay?: boolean;
+  start?: EspnFieldPosition;
+  end?: EspnFieldPosition;
+  /** Nur bei Scoring-Plays: das Team, das gepunktet hat. */
+  team?: { abbreviation: string };
 }
 
 export interface EspnScoringPlay extends EspnPlay {
@@ -33,7 +75,10 @@ export interface EspnScoringPlay extends EspnPlay {
 
 export interface EspnSummary {
   scoringPlays?: EspnScoringPlay[];
-  drives?: { previous?: Array<{ plays: EspnPlay[] }> };
+  drives?: {
+    previous?: Array<{ team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] }>;
+    current?: { team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] };
+  };
 }
 
 export interface EspnGamelogEvent {
@@ -45,8 +90,10 @@ export interface EspnGamelog {
   events: Record<string, EspnGamelogEvent>;
 }
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
 async function getJSON<T>(url: string): Promise<T> {
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!res.ok) {
     throw new Error(`ESPN API Fehler ${res.status} bei ${url}`);
   }

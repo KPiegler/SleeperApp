@@ -14,6 +14,7 @@ import {
 } from '../lib/winProbability';
 import { buildLiveGameIndex, isTeamLive, isTeamFinished, buildRedZoneTeams, diffJustFinishedTeams } from '../lib/liveGames';
 import type { LiveGameInfo } from '../lib/liveGames';
+import { playerStatusFor } from '../live/events/snapshot';
 import { espnTeamToSleeperTeam } from '../lib/nflTeamAliases';
 import { extractBigPlays, estimatePlayPoints } from '../lib/bigPlays';
 import { formatLiveStatLine } from '../lib/liveStatLine';
@@ -223,11 +224,13 @@ export function Watchparty() {
 
   const isLocked = useMemo(
     () => (playerId: string) => {
-      const team = players[playerId]?.team;
-      const info = team ? liveIndex.get(team) : undefined;
-      return !info || info.state === 'post';
+      // Ohne ESPN-Daten ist der Spielstatus unbekannt - dann zählt niemand als fertig, sonst
+      // kippt die Siegchance fälschlich auf 100 % / 0 %.
+      if (!scoreboard) return false;
+      const status = playerStatusFor(players[playerId]?.team, liveIndex);
+      return status === 'done' || status === 'bye';
     },
-    [players, liveIndex],
+    [players, liveIndex, scoreboard],
   );
 
   // Sleeper-Matchups + Roh-Stats: initial laden + alle 30s neu, solange die aktuelle Woche läuft.
@@ -266,6 +269,9 @@ export function Watchparty() {
           setMatchups(matchupData);
           setWeekStats(statsData);
           setLastUpdated(new Date());
+          // Ein erfolgreicher Poll heilt auch einen fehlgeschlagenen Erstabruf (z.B. WLAN-Aussetzer beim Start).
+          setMatchError(null);
+          setMatchLoading(false);
         })
         .catch(() => {
           // Stiller Fehlschlag beim Live-Poll - der nächste Versuch folgt automatisch.
@@ -429,12 +435,17 @@ export function Watchparty() {
             play.matchedPlayerIds = Object.keys(play.pointsByPlayerId);
           }
 
-          const newTouchdown = newPlays.find((p) => p.category === 'TD');
+          // Nur Plays mit einem erkannten Starter einer sichtbaren Matchup-Seite - sonst würde jeder
+          // Touchdown in einem Spiel mit Liga-Beteiligung den Alarm auslösen.
+          const starterPlays = newPlays.filter((p) => p.matchedPlayerIds.length > 0);
+          if (starterPlays.length === 0) return;
+
+          const newTouchdown = starterPlays.find((p) => p.category === 'TD');
           if (newTouchdown) setTouchdownAlert(newTouchdown);
 
-          setTicker((prev) => [...newPlays.reverse(), ...prev].slice(0, TICKER_MAX_ITEMS));
+          setTicker((prev) => [...[...starterPlays].reverse(), ...prev].slice(0, TICKER_MAX_ITEMS));
 
-          for (const play of newPlays) {
+          for (const play of starterPlays) {
             const timer = setTimeout(() => {
               removalTimers.current.delete(timer);
               setTicker((prev) => prev.filter((p) => p.id !== play.id));
@@ -778,6 +789,9 @@ export function Watchparty() {
             <button type="button" className="btn btn-ghost" onClick={enterFullscreen}>
               ⛶ Vollbild
             </button>
+            <Link to="/live-show" className="btn">
+              🎬 Show starten
+            </Link>
           </div>
         </div>
       )}
@@ -875,6 +889,7 @@ export function Watchparty() {
 
       {touchdownAlert && (
         <TouchdownOverlay
+          key={touchdownAlert.id}
           play={touchdownAlert}
           players={players}
           teamByPlayerId={teamByPlayerId}

@@ -1,7 +1,17 @@
 import { computeFantasyPoints } from './scoring';
+import { espnTeamToSleeperTeam } from './nflTeamAliases';
 import type { EspnPlay, EspnSummary } from '../api/espn';
 
 export type BigPlayCategory = 'TD' | 'INT' | 'FUMBLE_LOST' | 'LONG_PLAY';
+
+/** Art eines TDs laut ESPN-Play-Typ (verifiziert an echten Daten der Saison 2025, Wochen 1–11). */
+export type EspnTouchdownKind = 'pass' | 'rush' | 'interceptionReturn' | 'fumbleReturn' | 'kickReturn' | 'puntReturn' | 'blockedKick';
+
+export interface PlayRoles {
+  passerId?: string;
+  receiverId?: string;
+  rusherId?: string;
+}
 
 export interface BigPlay {
   id: string;
@@ -10,8 +20,29 @@ export interface BigPlay {
   text: string;
   rawType: string;
   statYardage: number | null;
+  /** Sleeper-Kürzel des Teams, das gepunktet hat (nur Scoring-Plays). */
+  scoringTeam?: string | null;
+  /** Yards bis zur Endzone vor dem Play (aus Sicht der Offense). */
+  startYardsToEndzone?: number | null;
+  scoringPlay?: boolean;
   matchedPlayerIds: string[];
   pointsByPlayerId: Record<string, number>;
+  /** Wer geworfen, gefangen, gelaufen ist (füllt `playRoles`). */
+  roles?: PlayRoles;
+}
+
+/** ESPN `type.text` → Art des TDs; null = kein TD (Field Goal, Safety, Fumble ohne Punkte). */
+export function touchdownKind(rawType: string, scoringPlay: boolean): EspnTouchdownKind | null {
+  if (rawType === 'Passing Touchdown') return 'pass';
+  if (rawType === 'Rushing Touchdown') return 'rush';
+  if (rawType.includes('Interception Return')) return 'interceptionReturn';
+  if (rawType.includes('Kickoff Return')) return 'kickReturn';
+  if (rawType.includes('Punt Return')) return 'puntReturn';
+  if (rawType.includes('Blocked') && (rawType.includes('Touchdown') || scoringPlay)) return 'blockedKick';
+  if (rawType.includes('Fumble Return')) return 'fumbleReturn';
+  // Fumble-Return-TDs nach Sack kommen als "Sack Opp Fumble Recovery" mit scoringPlay.
+  if (rawType.includes('Fumble Recovery') && scoringPlay) return 'fumbleReturn';
+  return null;
 }
 
 const LONG_PLAY_YARDS = 20;
@@ -19,7 +50,7 @@ const LONG_PLAY_YARDS = 20;
 export function classifyPlay(play: EspnPlay): BigPlayCategory | null {
   const type = play.type?.text ?? '';
 
-  if (type.includes('Touchdown')) return 'TD';
+  if (type.includes('Touchdown') || touchdownKind(type, play.scoringPlay === true)) return 'TD';
   if (type.includes('Interception')) return 'INT';
   if (type === 'Fumble Recovery (Opponent)') return 'FUMBLE_LOST';
   if ((type === 'Pass Reception' || type === 'Rush') && (play.statYardage ?? 0) >= LONG_PLAY_YARDS) {
@@ -38,7 +69,25 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
   const seen = new Set<string>();
   const plays: BigPlay[] = [];
 
-  const allPlays: EspnPlay[] = [...(summary.scoringPlays ?? []), ...(summary.drives?.previous?.flatMap((d) => d.plays) ?? [])];
+  // Drive-Plays zuerst (sie tragen die sequenceNumber), inklusive laufendem Drive - sonst erscheint
+  // ein langer Catch erst nach Drive-Ende. Scoring-Plays (ohne sequenceNumber) nur ergänzend, falls
+  // ein Play in den Drives fehlt; danach in Spielreihenfolge sortieren.
+  const drivePlays: EspnPlay[] = [
+    ...(summary.drives?.previous?.flatMap((d) => d.plays) ?? []),
+    ...(summary.drives?.current?.plays ?? []),
+  ];
+  // Scoring-Plays haben die kompakte Formulierung ("X 42 Yd pass from Y"), die die Punkte-Schätzung
+  // für Werfer + Fänger braucht - Text daher von dort, Reihenfolge/Yards vom Drive-Play.
+  const scoringById = new Map((summary.scoringPlays ?? []).map((p) => [p.id, { ...p, scoringPlay: true }]));
+  const driveIds = new Set(drivePlays.map((p) => p.id));
+  const sequenceOf = (p: EspnPlay) => (p.sequenceNumber ? Number(p.sequenceNumber) : Number.MAX_SAFE_INTEGER);
+  const allPlays: EspnPlay[] = [
+    ...drivePlays.map((p) => {
+      const scoring = scoringById.get(p.id);
+      return scoring ? { ...p, text: scoring.text, type: scoring.type ?? p.type, scoringPlay: true, team: scoring.team } : p;
+    }),
+    ...[...scoringById.values()].filter((p) => !driveIds.has(p.id)),
+  ].sort((a, b) => sequenceOf(a) - sequenceOf(b));
 
   for (const play of allPlays) {
     if (seen.has(play.id)) continue;
@@ -52,6 +101,9 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
       text: play.text,
       rawType: play.type?.text ?? '',
       statYardage: play.statYardage ?? null,
+      scoringTeam: play.team?.abbreviation ? espnTeamToSleeperTeam(play.team.abbreviation) : null,
+      startYardsToEndzone: play.start?.yardsToEndzone ?? null,
+      scoringPlay: play.scoringPlay === true,
       matchedPlayerIds: [],
       pointsByPlayerId: {},
     });
@@ -60,7 +112,7 @@ export function extractBigPlays(eventId: string, summary: EspnSummary): BigPlay[
   return plays;
 }
 
-function escapeRegExp(s: string): string {
+export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -101,12 +153,59 @@ export function matchPlayersInPlay(
   return [];
 }
 
+/**
+ * Alle Spieler, die ein Play-Text eindeutig nennt (z.B. Werfer UND Fänger in
+ * "P.Mahomes pass ... to T.Kelce ... TOUCHDOWN"). Anders als `matchPlayersInPlay`, das genau einen
+ * Hauptakteur sucht: Hier zählt jeder Beteiligte. Teilen sich zwei Kandidaten dasselbe Kürzel
+ * ("J.Williams"), bleibt dieses Kürzel unzugeordnet statt zu raten.
+ */
+export function playersNamedInPlay(
+  playText: string,
+  candidates: Array<{ id: string; firstName: string; lastName: string }>,
+): string[] {
+  const byAbbreviation = new Map<string, string[]>();
+  for (const c of candidates) {
+    if (!c.lastName || !c.firstName) continue;
+    const pattern = new RegExp(`\\b${escapeRegExp(c.firstName[0])}\\.?\\s*${escapeRegExp(c.lastName)}\\b`, 'i');
+    if (!pattern.test(playText)) continue;
+    const key = `${c.firstName[0]}.${c.lastName}`.toLowerCase();
+    byAbbreviation.set(key, [...(byAbbreviation.get(key) ?? []), c.id]);
+  }
+  const named = [...byAbbreviation.values()].filter((ids) => ids.length === 1).map(([id]) => id);
+  // Ohne Kürzel (z.B. Scoring-Text mit vollen Namen) wie bisher: ein eindeutiger Nachname.
+  return named.length > 0 ? named : matchPlayersInPlay(playText, candidates);
+}
+
 const PASSING_TD_PATTERN = /^(.+?)\s\d+\s[Yy]d\spass\sfrom\s(.+?)(?:\s*\(|$)/;
+/** Drive-Formulierung: "(Shotgun) D.Maye pass short left to T.Henderson for 6 yards, TOUCHDOWN". */
+const DRIVE_PASS_PATTERN = /\b([A-Z][a-z]?\.[A-Za-z'-]+)\s+pass\b.*?\bto\s+([A-Z][a-z]?\.[A-Za-z'-]+)/;
 const RUSHING_TD_PATTERN = /^(.+?)\s\d+\s[Yy]d\s(?:Rush|Run)\b/i;
 const INT_PASSER_PATTERN = /\b([A-Z]\.[A-Za-z'-]+)\s+pass\b/;
 const FUMBLE_PATTERN = /\b([A-Z]\.[A-Za-z'-]+)\b[^.]*?FUMBLE/i;
 const LONG_PASS_RECEIVER_PATTERN = /\bto\s+([A-Z]\.[A-Za-z'-]+)/;
 const LONG_RUSH_PATTERN = /^(?:\([^)]*\)\s*)?([A-Z]\.[A-Za-z'-]+)/;
+
+/** Wer bei einem TD geworfen, gefangen bzw. getragen hat (nur eindeutige Treffer, sonst leer). */
+export function playRoles(play: Pick<BigPlay, 'text' | 'category'>, candidates: Array<{ id: string; firstName: string; lastName: string }>): PlayRoles {
+  if (play.category !== 'TD') return {};
+  const findOne = (namePart: string): string | undefined => {
+    const matched = matchPlayersInPlay(namePart, candidates);
+    return matched.length === 1 ? matched[0] : undefined;
+  };
+  const roles: PlayRoles = {};
+  const scoring = play.text.match(PASSING_TD_PATTERN);
+  const drive = scoring ? null : play.text.match(DRIVE_PASS_PATTERN);
+  if (scoring || drive) {
+    const receiverId = findOne((scoring ? scoring[1] : drive![2]).trim());
+    const passerId = findOne((scoring ? scoring[2] : drive![1]).trim());
+    if (passerId) roles.passerId = passerId;
+    if (receiverId) roles.receiverId = receiverId;
+    return roles;
+  }
+  const rush = play.text.match(RUSHING_TD_PATTERN);
+  const rusherId = rush ? findOne(rush[1].trim()) : undefined;
+  return rusherId ? { rusherId } : {};
+}
 
 /**
  * Schätzt, wie viele Fantasy-Punkte ein einzelner Big Play für die beteiligten Spieler gebracht
