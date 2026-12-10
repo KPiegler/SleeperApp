@@ -296,6 +296,7 @@ function buildGames(): ShowGame[] {
       home: { abbr: home, score: homeScore },
       state,
       label,
+      kickoff: null,
       possession,
       redZone,
       downDistance: redZone && possession ? RED_ZONE[possession] : null,

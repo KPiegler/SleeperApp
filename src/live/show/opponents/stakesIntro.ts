@@ -1,4 +1,4 @@
-import type { BaseStanding } from '../../events/standings';
+import { computeLiveStandings, type BaseStanding } from '../../events/standings';
 import { computeFinalWeekScenarios, type Scenario, type TeamScenarios } from '../../playoffs/playoffStakes';
 
 /** Farbe des Status-Worts: sicher grün, Sieg-reicht hell, offen gelb, raus grau (sketch-v23). */
@@ -63,7 +63,7 @@ const raceTeam = (rosterId: number, scenarios: Scenario[]): StakesRaceTeam => ({
  */
 export function buildStakesIntro(base: BaseStanding[], pairings: Array<[number, number]>, playoffTeams: number, byeSpots: number): StakesIntro {
   const scenarios = computeFinalWeekScenarios(base, pairings, playoffTeams);
-  const ordered = [...base].sort((first, second) => second.wins + second.ties / 2 - (first.wins + first.ties / 2) || second.pointsFor - first.pointsFor);
+  const ordered = computeLiveStandings(base, null);
   const table = ordered.map((row, index) => ({ rosterId: row.rosterId, seed: index + 1, record: record(row), ...label(scenarios.get(row.rosterId)!) }));
 
   const inRace = (pick: (team: TeamScenarios) => Scenario[] | null) =>

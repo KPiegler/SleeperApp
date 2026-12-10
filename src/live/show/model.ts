@@ -103,6 +103,8 @@ export interface ShowGame {
   state: 'pre' | 'in' | 'post';
   /** "Q3 4:12", "Final", "So 19:00". */
   label: string;
+  /** Anstoß (ms); null = unbekannt. */
+  kickoff: number | null;
   possession: string | null;
   redZone: boolean;
   downDistance: string | null;

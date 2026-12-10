@@ -7,6 +7,7 @@ export type ShowAction =
   | { type: 'settings' }
   | { type: 'pause' }
   | { type: 'help' }
+  | { type: 'playoffNeeds' }
   | { type: 'close' };
 
 /** Tastenkürzel der Show - eine Quelle für Verhalten und Hilfe-Overlay. */
@@ -22,6 +23,7 @@ export const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ['M'], label: 'Ton aus / an' },
   { keys: ['E'], label: 'Einstellungen' },
   { keys: ['Leertaste'], label: 'Pause / weiter (Simulation bzw. TV-Sync, wenn der TV pausiert)' },
+  { keys: ['W'], label: 'Letzter Spieltag: „Was jetzt noch passieren muss“ zeigen / schließen' },
   { keys: ['?'], label: 'Diese Hilfe' },
   { keys: ['Esc'], label: 'Hilfe / Einstellungen schließen' },
   { keys: ['→', 'Klick'], label: 'Intro-Duelle: weiter (auch Leertaste, Enter, Presenter)' },
@@ -74,6 +76,8 @@ export function actionForKey(key: string): ShowAction | null {
       return { type: 'settings' };
     case ' ':
       return { type: 'pause' };
+    case 'w':
+      return { type: 'playoffNeeds' };
     case '?':
     case 'h':
       return { type: 'help' };

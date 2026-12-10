@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
@@ -17,6 +17,9 @@ import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { NflStrip } from './NflStrip';
 import { PlayoffPanel } from './PlayoffPanel';
 import { PlayoffOutlookProvider } from './RootingLine';
+import { NeedsScene } from './opponents/NeedsScene';
+import { buildPlayoffNeeds } from './opponents/playoffNeeds';
+import { computeLiveStandings } from '../events/standings';
 import { playoffOutlook } from './opponents/playoffOutlook';
 import { PointsDeltaProvider, usePointsDeltaTracker } from './pointsDelta';
 import { RecapShow } from './RecapShow';
@@ -53,6 +56,9 @@ export interface LiveShowProps {
   onRecapDone?(): void;
   simControls?: ReactNode;
   onExit(): void;
+  /** Letzter Spieltag: Szene „Was jetzt noch passieren muss“ (Taste W bzw. automatisch vor Monday Night). */
+  playoffNeedsOpen?: boolean;
+  onPlayoffNeedsClose?(): void;
 }
 
 function StaleBadge({ status }: { status: ShowModel['status'] }) {
@@ -93,6 +99,8 @@ export function LiveShow({
   onRecapDone,
   simControls,
   onExit,
+  playoffNeedsOpen = false,
+  onPlayoffNeedsClose,
 }: LiveShowProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const sizeClass = useSizeClass(rootRef);
@@ -156,6 +164,12 @@ export function LiveShow({
 
   const pointsDeltas = usePointsDeltaTracker(model.matchups);
   const playoffContext = useMemo(() => ({ outlook, standings: model.standings }), [outlook, model.standings]);
+  const playoffNeeds = useMemo(() => {
+    if (!outlook) return null;
+    // Reihenfolge der Ausgangslage: Tabelle vor dem Spieltag (ohne Live-Ergebnisse).
+    return buildPlayoffNeeds(outlook, computeLiveStandings(model.baseStandings, null).map((row) => row.rosterId));
+  }, [outlook, model.baseStandings]);
+  const teamOf = useCallback((rosterId: number) => model.standings.find((row) => row.rosterId === rosterId), [model.standings]);
 
   const identity: IdentityState = {
     enabled: sharedLayout,
@@ -221,6 +235,19 @@ export function LiveShow({
                   {gameStripEnabled && <NflStrip games={model.games} />}
 
                   <ShowTransition run={transition} matchups={model.matchups} />
+
+                  <AnimatePresence>
+                    {phase === 'live' && playoffNeedsOpen && playoffNeeds && (
+                      <NeedsScene
+                        key="needs"
+                        needs={playoffNeeds}
+                        week={model.week}
+                        team={teamOf}
+                        matchups={model.matchups}
+                        onClose={() => onPlayoffNeedsClose?.()}
+                      />
+                    )}
+                  </AnimatePresence>
 
                   {phase === 'live' && (
                     <InsertLayer

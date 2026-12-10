@@ -251,6 +251,7 @@ export function buildShowModel(input: BuildShowModelInput): ShowModel {
       away: { abbr: awayAbbr, score: Number(away?.score ?? 0) },
       state,
       label: gameInfo.get(homeAbbr)?.label ?? '',
+      kickoff: event.date ? Date.parse(event.date) : null,
       possession: state === 'in' && possessor ? espnTeamToSleeperTeam(possessor.team.abbreviation) : null,
       redZone: state === 'in' && !!situation?.isRedZone,
       downDistance: state === 'in' ? (situation?.downDistanceText ?? null) : null,

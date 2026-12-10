@@ -1,12 +1,14 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { fantasyAccent, formatPoints } from '../format';
 import { EASE_OUT } from '../introMotion';
+import { ShowIcon } from '../icons';
 import { TeamAvatar } from '../media';
 import type { ShowStandingRow } from '../model';
+import type { LiveConditionState } from '../../playoffs/playoffLive';
 import type { Scenario, ScenarioCondition } from '../../playoffs/playoffStakes';
 import type { StakesIntro, StakesRace } from './stakesIntro';
 
-type TeamLookup = (rosterId: number) => Pick<ShowStandingRow, 'rosterId' | 'teamName' | 'avatarUrl'> | undefined;
+export type TeamLookup = (rosterId: number) => Pick<ShowStandingRow, 'rosterId' | 'teamName' | 'avatarUrl'> | undefined;
 
 /** Zeilenmaße der Tabelle in em (sketch-v23: 64 px Zeile, 8 Abstand, 26 je Linie bei 1080). */
 const ROW_EM = 3.05;
@@ -17,13 +19,22 @@ function rowTop(index: number, byes: number, spots: number): number {
   return index * (ROW_EM + GAP_EM) + (byes > 0 && index >= byes ? LINE_EM : 0) + (index >= spots ? LINE_EM : 0);
 }
 
-function Avatar({ rosterId, team, className }: { rosterId: number; team: TeamLookup; className: string }) {
+export function Avatar({ rosterId, team, className }: { rosterId: number; team: TeamLookup; className: string }) {
   const row = team(rosterId);
   return <TeamAvatar className={className} name={row?.teamName ?? ''} imageUrl={row?.avatarUrl ?? null} accent={fantasyAccent(rosterId)} />;
 }
 
-/** Eine Bedingung als Baustein: eigenes Ergebnis weiß, fremde Niederlage grau, Punkte-Bedingung umrandet. */
-function Condition({ condition, team }: { condition: ScenarioCondition; team: TeamLookup }) {
+const STATE_ICON: Record<LiveConditionState, 'target' | 'alert' | 'check' | 'cross'> = { onCourse: 'target', shaky: 'alert', met: 'check', failed: 'cross' };
+
+function StateIcon({ state }: { state: LiveConditionState | undefined }) {
+  return state ? <ShowIcon name={STATE_ICON[state]} className={`ls-st-state is-${state}`} /> : null;
+}
+
+/**
+ * Eine Bedingung als Baustein: eigenes Ergebnis weiß, fremde Niederlage grau, Punkte-Bedingung umrandet.
+ * Mit `state` (Szene „Was jetzt noch passieren muss“) davor das Live-Icon: ◉ auf Kurs, ! wackelt.
+ */
+export function Condition({ condition, team, state, meta }: { condition: ScenarioCondition; team: TeamLookup; state?: LiveConditionState; meta?: string | null }) {
   if (condition.kind === 'result') {
     const extra =
       condition.winByMoreThan != null
@@ -32,16 +43,19 @@ function Condition({ condition, team }: { condition: ScenarioCondition; team: Te
           ? `um weniger als ${formatPoints(condition.loseByLessThan)}`
           : null;
     return (
-      <span className="ls-st-chip is-own">
+      <span className={`ls-st-chip is-own ${state ? `is-${state}` : ''}`}>
+        <StateIcon state={state} />
         {condition.won ? 'Sieg' : 'Niederlage'}
         {extra && <em>{extra}</em>}
+        {meta && <small>{meta}</small>}
       </span>
     );
   }
   const name = team(condition.rosterId)?.teamName ?? '';
   if (condition.kind === 'loss') {
     return (
-      <span className="ls-st-chip is-loss">
+      <span className={`ls-st-chip is-loss ${state ? `is-${state}` : ''}`}>
+        <StateIcon state={state} />
         <Avatar rosterId={condition.rosterId} team={team} className="ls-st-chip-avatar" />
         <span>
           <b>{name}</b> verliert
@@ -51,7 +65,8 @@ function Condition({ condition, team }: { condition: ScenarioCondition; team: Te
   }
   const ahead = condition.lead > 0;
   return (
-    <span className="ls-st-chip is-points">
+    <span className={`ls-st-chip is-points ${state ? `is-${state}` : ''}`}>
+      <StateIcon state={state} />
       <Avatar rosterId={condition.rosterId} team={team} className="ls-st-chip-avatar" />
       <span className="ls-st-chip-label">{ahead ? `Punkte vor ${name} bleiben` : `${name} übertreffen um`}</span>
       <span className="ls-st-chip-num">{ahead ? `+${formatPoints(condition.lead)}` : `${formatPoints(-condition.lead + 0.01)}+`}</span>

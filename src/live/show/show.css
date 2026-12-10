@@ -5813,3 +5813,110 @@
   font-size: 0.95em;
   color: var(--ls-ink-3);
 }
+
+/* „Was jetzt noch passieren muss“ (sketch-v23 P6): gleiche Bausteine wie das Intro, plus Live-Zustand. */
+.ls-needs {
+  z-index: 85;
+  cursor: pointer;
+}
+
+.ls-needs-rows {
+  position: absolute;
+  top: 9.3em;
+  right: 5.3em;
+  bottom: 7.6em;
+  left: 5.3em;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.76em;
+}
+
+.ls-needs-row {
+  display: grid;
+  grid-template-columns: 3.05em 15em minmax(0, 1fr);
+  align-items: center;
+  gap: 1.14em;
+  padding: 0.76em 1.14em;
+  border-radius: 0.85em;
+  background: #121a2b;
+}
+
+.ls-needs-avatar {
+  width: 3.05em;
+  height: 3.05em;
+}
+
+.ls-needs-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--num);
+  font-size: 2.09em;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+}
+
+.ls-needs-name small {
+  display: block;
+  margin-top: 0.2em;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 0.41em;
+  font-weight: 600;
+  text-transform: none;
+  color: var(--ls-ink-3);
+}
+
+.ls-needs-row .ls-st-paths {
+  margin-top: 0;
+}
+
+.ls-needs-empty {
+  font-size: 1.9em;
+  font-weight: 700;
+}
+
+.ls-needs-rest {
+  position: absolute;
+  right: 5.3em;
+  bottom: 4.6em;
+  left: 5.3em;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.9em;
+  margin: 0;
+  font-size: 1.04em;
+  color: var(--ls-ink-3);
+}
+
+.ls-needs-rest b {
+  font-weight: 600;
+  color: var(--ls-ink);
+}
+
+.ls-st-state {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.ls-st-state.is-onCourse { color: var(--ls-ink); }
+.ls-st-state.is-shaky { color: #fbbf24; }
+.ls-st-state.is-met { color: #4ade80; }
+.ls-st-state.is-failed { color: #6c7891; }
+.ls-st-chip.is-own .ls-st-state.is-onCourse { color: var(--ls-deep); }
+.ls-st-chip.is-own .ls-st-state.is-shaky { color: #b45309; }
+
+.ls-st-chip.is-own small {
+  margin-left: 0.4em;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 0.52em;
+  font-weight: 700;
+  text-transform: none;
+  color: #475569;
+}
+
+.ls-st-chip.is-shaky:not(.is-own) {
+  box-shadow: inset 0 0 0 0.08em rgb(251 191 36 / 0.55);
+}
