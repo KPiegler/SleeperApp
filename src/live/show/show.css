@@ -1469,7 +1469,8 @@
   -webkit-line-clamp: 2;
 }
 
-/* Kompakter Verlauf (sketch-v27): je Eintrag eine Zeile, Titel + Detail, Rest abgeschnitten. */
+/* Kompakter Verlauf (letzter Spieltag): nur die 3 neuesten Einträge, aber vollständig (Titel + was passiert ist;
+   Owner 2026-12-10: einzeilig fehlte genau das „was“). */
 .ls-side.has-compact-timeline {
   grid-template-rows: auto auto;
   align-content: start;
@@ -1477,29 +1478,6 @@
 
 .ls-timeline.is-compact h2 {
   margin-bottom: calc(var(--u) * 8);
-}
-
-.ls-timeline.is-compact .ls-event {
-  align-items: baseline;
-  padding: calc(var(--u) * 4) 0;
-  border-bottom: 0;
-}
-
-.ls-timeline.is-compact .ls-event-body {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: calc(var(--u) * 18);
-}
-
-.ls-timeline.is-compact .ls-event-body b {
-  display: inline;
-  font-size: inherit;
-  margin-right: calc(var(--u) * 8);
-}
-
-.ls-timeline.is-compact .ls-event-body span {
-  display: inline;
 }
 
 /* NFL-Leiste: statisch; was nicht passt, bricht in eine versteckte zweite Zeile um. */
