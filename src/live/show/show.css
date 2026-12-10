@@ -67,6 +67,9 @@
   --show-live: #f97316;
   --show-up: #4ade80;
   --show-down: #f87171;
+  /* „braucht Hilfe" im Playoff-Rennen (sketch-v27). */
+  --show-help: #fbbf24;
+  --show-kicker: #a5b4fc;
   /* Ausgewähltes Konferenz-Widget: Reihen eine Stufe heller als surface-2. */
   --show-surface-3: #222e46;
   /* Ticker-Karte: eine Stufe dunkler als surface, damit die Kacheln darauf stehen. */
@@ -1307,7 +1310,7 @@
 
 .ls-seed {
   display: grid;
-  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 24) minmax(0, 1fr) auto calc(var(--u) * 32);
+  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 24) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: calc(var(--u) * 8);
   padding: calc(var(--u) * 4) 0;
@@ -1336,24 +1339,82 @@
   color: var(--show-muted);
 }
 
-.ls-seed-mv {
-  font-size: calc(var(--u) * 15);
-  font-weight: 700;
+.ls-seed-no {
+  position: relative;
   text-align: right;
+}
+
+/* Status am letzten Spieltag (sketch-v27 E): Icon + Wort, Farbe trägt die Bedeutung. */
+.ls-seed-status-slot {
+  display: grid;
+  justify-items: end;
+  min-width: calc(var(--u) * 128);
+}
+
+.ls-seed-status {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  font-size: calc(var(--u) * 15);
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.ls-seed-mv.is-up {
+.ls-seed-status-icon {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  flex: none;
+}
+
+.ls-seed-status.is-clinched {
   color: var(--show-up);
 }
 
-.ls-seed-mv.is-down {
-  color: var(--show-down);
+.ls-seed-status.is-winAndIn {
+  color: var(--show-text);
 }
 
+.ls-seed-status.is-needsHelp {
+  color: var(--show-help);
+}
+
+.ls-seed-status.is-eliminated {
+  color: var(--show-dim);
+}
+
+.ls-seed.is-out .ls-seed-no,
+.ls-seed.is-out .ls-seed-rec {
+  color: var(--show-dim);
+}
+
+/* Freilos- und Playoff-Linie mit Beschriftung in der Mitte. */
 .ls-seed-cut {
-  margin: calc(var(--u) * 4) 0;
-  border-top: 1px dashed rgb(230 235 245 / 0.24);
+  position: relative;
+  height: 2px;
+  margin: calc(var(--u) * 8) 0;
+  border-radius: 1px;
+  background: rgb(230 235 245 / 0.55);
+}
+
+.ls-seed-cut.is-bye {
+  background: rgb(165 180 252 / 0.7);
+}
+
+.ls-seed-cut span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 calc(var(--u) * 8);
+  font-size: calc(var(--u) * 14);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--show-text);
+  background: var(--show-surface);
+  transform: translate(-50%, -50%);
+}
+
+.ls-seed-cut.is-bye span {
+  color: var(--show-kicker);
 }
 
 .ls-timeline {
@@ -1405,6 +1466,39 @@
   color: var(--show-muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Kompakter Verlauf (sketch-v27): je Eintrag eine Zeile, Titel + Detail, Rest abgeschnitten. */
+.ls-side.has-compact-timeline {
+  grid-template-rows: auto auto;
+  align-content: start;
+}
+
+.ls-timeline.is-compact h2 {
+  margin-bottom: calc(var(--u) * 8);
+}
+
+.ls-timeline.is-compact .ls-event {
+  align-items: baseline;
+  padding: calc(var(--u) * 6) 0;
+  border-bottom: 0;
+}
+
+.ls-timeline.is-compact .ls-event-body {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: calc(var(--u) * 17);
+}
+
+.ls-timeline.is-compact .ls-event-body b {
+  display: inline;
+  font-size: inherit;
+  margin-right: calc(var(--u) * 6);
+}
+
+.ls-timeline.is-compact .ls-event-body span {
+  display: inline;
 }
 
 /* NFL-Leiste: statisch; was nicht passt, bricht in eine versteckte zweite Zeile um. */

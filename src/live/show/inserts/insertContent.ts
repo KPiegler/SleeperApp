@@ -28,7 +28,11 @@ export type InsertIcon =
   | 'trophy'
   | 'ladder'
   | 'interception'
-  | 'fumble';
+  | 'fumble'
+  | 'target'
+  | 'alert'
+  | 'check'
+  | 'cross';
 
 export interface InsertPerson {
   playerId: string;

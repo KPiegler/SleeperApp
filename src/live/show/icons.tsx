@@ -20,6 +20,10 @@ const ICON_PATHS: Record<InsertIcon, string[]> = {
   ladder: ['M4 20h4v-6h4V9h4V4h4', 'M16 4h4v4'],
   interception: ['M3 12h11', 'M10 8l4 4-4 4', 'M17 5v14', 'M21 5v14'],
   fumble: ['M12 3v4M12 17v4M3 12h4M17 12h4', 'M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6', 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z'],
+  target: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 14.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z'],
+  alert: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M12 7.5v5.5', 'M12 16.5h.01'],
+  check: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M8 12.5l2.7 2.7L16 9.8'],
+  cross: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z', 'M9 9l6 6M15 9l-6 6'],
 };
 
 export function ShowIcon({ name, className }: { name: InsertIcon; className?: string }) {

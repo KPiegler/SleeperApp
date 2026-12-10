@@ -5,8 +5,8 @@ import { IDENTITY_EASE } from './identity';
 import type { ShowMatchup } from './model';
 
 /**
- * Punkteänderung je Spieler (▲ grün / ▼ rot mit Betrag) für ein paar Sekunden neben den Punkten.
- * Zentral je Spieler-ID verfolgt, nicht in der Zeile: die Zeile wechselt nach einem TD oft ihre Form
+ * Änderung eines Werts (▲ grün / ▼ rot mit Betrag) für ein paar Sekunden: Punkte je Spieler, Tabellenplatz je Team.
+ * Zentral je Schlüssel verfolgt, nicht in der Zeile: die Zeile wechselt nach einem TD oft ihre Form
  * (Live-Zeile → Seitenlinie, Konferenz → Spotlight) und würde die Änderung sonst verlieren.
  */
 
@@ -14,8 +14,8 @@ export const POINTS_DELTA_HOLD_MS = 4000;
 const MIN_DELTA = 0.01;
 
 interface PointsDeltaEntry {
-  points: number;
-  /** Punkte zu Beginn der sichtbaren Änderung. */
+  value: number;
+  /** Wert zu Beginn der sichtbaren Änderung. */
   base: number;
   /** Zeitpunkt der letzten Änderung; null = keine Änderung zu zeigen. */
   changedAt: number | null;
@@ -29,34 +29,35 @@ function isShown(entry: PointsDeltaEntry, now: number): boolean {
   return entry.changedAt != null && now < entry.changedAt + POINTS_DELTA_HOLD_MS;
 }
 
+export interface TrackedValue {
+  key: string;
+  value: number;
+}
+
 /** Neuer Stand nach einem Poll. Änderungen innerhalb der Standzeit summieren sich und starten sie neu. */
-export function trackPointsDeltas(
-  previous: PointsDeltaState,
-  players: Iterable<{ playerId: string; points: number }>,
-  now: number,
-): PointsDeltaState {
+export function trackDeltas(previous: PointsDeltaState, items: Iterable<TrackedValue>, now: number): PointsDeltaState {
   const next = new Map<string, PointsDeltaEntry>();
-  for (const { playerId, points } of players) {
-    const before = previous.get(playerId);
+  for (const { key, value } of items) {
+    const before = previous.get(key);
     if (!before) {
-      next.set(playerId, { points, base: points, changedAt: null });
+      next.set(key, { value, base: value, changedAt: null });
       continue;
     }
-    if (Math.abs(points - before.points) < MIN_DELTA) {
-      next.set(playerId, before);
+    if (Math.abs(value - before.value) < MIN_DELTA) {
+      next.set(key, before);
       continue;
     }
-    const base = isShown(before, now) ? before.base : before.points;
-    next.set(playerId, { points, base, changedAt: Math.abs(points - base) < MIN_DELTA ? null : now });
+    const base = isShown(before, now) ? before.base : before.value;
+    next.set(key, { value, base, changedAt: Math.abs(value - base) < MIN_DELTA ? null : now });
   }
   return next;
 }
 
-/** Spieler-ID → sichtbare Änderung (gerundet auf zwei Nachkommastellen). */
+/** Schlüssel → sichtbare Änderung (gerundet auf zwei Nachkommastellen). */
 export function visibleDeltas(state: PointsDeltaState, now: number): Map<string, number> {
   const visible = new Map<string, number>();
-  for (const [playerId, entry] of state) {
-    if (isShown(entry, now)) visible.set(playerId, round(entry.points - entry.base));
+  for (const [key, entry] of state) {
+    if (isShown(entry, now)) visible.set(key, round(entry.value - entry.base));
   }
   return visible;
 }
@@ -72,20 +73,22 @@ export function nextExpiry(state: PointsDeltaState, now: number): number | null 
   return earliest;
 }
 
-function* starters(matchups: ShowMatchup[]) {
-  for (const matchup of matchups) for (const side of matchup.sides) if (side) yield* side.starters;
+function* starterPoints(matchups: ShowMatchup[]): Generator<TrackedValue> {
+  for (const matchup of matchups) {
+    for (const side of matchup.sides) if (side) for (const player of side.starters) yield { key: player.playerId, value: player.points };
+  }
 }
 
-/** Verfolgt alle Starter der Show und rendert neu, sobald eine Änderung abläuft. */
-export function usePointsDeltaTracker(matchups: ShowMatchup[]): ReadonlyMap<string, number> {
+/** Verfolgt Werte und rendert neu, sobald eine Änderung abläuft; `items` neu = neuer Poll. */
+export function useDeltaTracker(items: readonly TrackedValue[]): ReadonlyMap<string, number> {
   const [tracked, setTracked] = useState<{ state: PointsDeltaState; now: number }>({ state: new Map(), now: 0 });
 
   useEffect(() => {
     setTracked((previous) => {
       const now = Date.now();
-      return { state: trackPointsDeltas(previous.state, starters(matchups), now), now };
+      return { state: trackDeltas(previous.state, items, now), now };
     });
-  }, [matchups]);
+  }, [items]);
 
   const expiry = nextExpiry(tracked.state, tracked.now);
   useEffect(() => {
@@ -95,6 +98,11 @@ export function usePointsDeltaTracker(matchups: ShowMatchup[]): ReadonlyMap<stri
   }, [expiry]);
 
   return useMemo(() => visibleDeltas(tracked.state, tracked.now), [tracked]);
+}
+
+/** Alle Starter der Show. */
+export function usePointsDeltaTracker(matchups: ShowMatchup[]): ReadonlyMap<string, number> {
+  return useDeltaTracker(useMemo(() => [...starterPoints(matchups)], [matchups]));
 }
 
 const PointsDeltaContext = createContext<ReadonlyMap<string, number>>(new Map());

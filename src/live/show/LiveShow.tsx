@@ -16,6 +16,7 @@ import type { InsertContext, ShowPlayersMap } from './inserts/insertContent';
 import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { NflStrip } from './NflStrip';
 import { PlayoffPanel } from './PlayoffPanel';
+import { playoffOutlook } from './opponents/playoffOutlook';
 import { PointsDeltaProvider, usePointsDeltaTracker } from './pointsDelta';
 import { RecapShow } from './RecapShow';
 import { ResultBoxes } from './ResultBox';
@@ -135,8 +136,9 @@ export function LiveShow({
   const spotlightOn = view === 'spotlight' && focused != null;
   // Rechte Spalte nur im Spotlight; in der Konferenz ist das Playoff-Rennen das sechste Widget.
   const sidePanel = spotlightOn && (playoffRaceEnabled || timelineEnabled);
+  const outlook = useMemo(() => playoffOutlook(model), [model]);
   const playoffPanel = playoffRaceEnabled && (
-    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} />
+    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} outlook={outlook} />
   );
   const shownInSpotlight = spotlightOn && insertHeadline?.matchupId === focused.matchupId ? focused : undefined;
 
@@ -207,9 +209,9 @@ export function LiveShow({
                 </main>
 
                 {sidePanel && (
-                  <motion.aside className="ls-side" layout="position" transition={IDENTITY_TRANSITION}>
+                  <motion.aside className={`ls-side ${outlook ? 'has-compact-timeline' : ''}`} layout="position" transition={IDENTITY_TRANSITION}>
                     {playoffPanel}
-                    {timelineEnabled && <EventTimeline events={model.recentEvents} maxItems={timelineItems} />}
+                    {timelineEnabled && <EventTimeline events={model.recentEvents} maxItems={timelineItems} compact={outlook != null} />}
                   </motion.aside>
                 )}
 
