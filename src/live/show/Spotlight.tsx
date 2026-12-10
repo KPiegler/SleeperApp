@@ -1,3 +1,4 @@
+import { SpotlightRootingLine } from './RootingLine';
 import { useRef, type CSSProperties } from 'react';
 import { motion } from 'motion/react';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -148,6 +149,7 @@ export function MatchupSpotlight({
         )}
 
         {showLeverage && matchup.leverage && <LeverageLine leverage={matchup.leverage} side={leverageSide} />}
+        <SpotlightRootingLine matchup={matchup} />
 
         <div className="ls-spot-cols" ref={columnsRef}>
           <PlayerColumn side={first} players={players} showRedZone={showRedZone} />

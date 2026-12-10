@@ -393,8 +393,8 @@
 
 .ls-spot-content {
   position: relative;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: calc(var(--u) * 12);
   height: 100%;
   padding: calc(var(--u) * 20) calc(var(--u) * 24);
@@ -525,6 +525,7 @@
 
 .ls-spot-cols {
   display: grid;
+  flex: 1 1 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: calc(var(--u) * 20);
   min-height: 0;
@@ -5373,4 +5374,82 @@
   white-space: nowrap;
   color: #f4f6fb;
   transform-origin: left top;
+}
+
+/* Daumen drücken (sketch-v23, letzter Spieltag): wer auf welche Seite hofft, aus den Playoff-Wegen. */
+.ls-root-line .ls-root-avatar {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  font-size: calc(var(--u) * 9);
+}
+
+.ls-root-line {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  margin-left: auto;
+  padding-left: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 15);
+  color: var(--show-muted);
+}
+
+.ls-root-side {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 6);
+  white-space: nowrap;
+}
+
+.ls-root-heart {
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 16);
+  flex: none;
+}
+
+.ls-root-stack {
+  display: inline-flex;
+  flex: none;
+}
+
+.ls-root-avatar {
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 24);
+  flex: none;
+  margin-left: calc(var(--u) * -6);
+  font-size: calc(var(--u) * 11);
+  box-shadow: 0 0 0 2px var(--show-surface);
+}
+
+.ls-root-avatar:first-child {
+  margin-left: 0;
+}
+
+.ls-root-spot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  min-width: 0;
+  margin: calc(var(--u) * 4) 0 0;
+  overflow: hidden;
+  font-size: calc(var(--u) * 18);
+  color: var(--show-muted);
+  white-space: nowrap;
+}
+
+.ls-root-spot b {
+  font-weight: 600;
+  color: var(--show-text);
+}
+
+.ls-root-clause {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 10);
+  min-width: 0;
+}
+
+.ls-root-sep {
+  color: var(--show-dim);
 }
