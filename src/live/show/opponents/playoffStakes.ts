@@ -10,11 +10,29 @@ export interface TeamStakes {
   bye: ByeStake;
 }
 
-/**
- * Punktevorsprung, ab dem ein Gleichstand bei Siegen als entschieden gilt: eine Woche verschiebt die
- * Season-Punkte selten um mehr. Darunter bleibt der Tiebreak offen, die Show behauptet nichts Falsches.
- */
-const SAFE_POINTS_LEAD = 100;
+/** Eine Bedingung eines Szenarios; alle Bedingungen eines Szenarios müssen gleichzeitig eintreten. */
+export type ScenarioCondition =
+  /** Eigenes Spiel: Sieg/Niederlage, optional mit Punkte-Differenz gegen den Gegner (Tiebreak im direkten Duell). */
+  | { kind: 'result'; won: boolean; winByMoreThan?: number; loseByLessThan?: number }
+  /** Ein anderes Team verliert sein Spiel. */
+  | { kind: 'loss'; rosterId: number }
+  /** Nach der Woche mehr Gesamtpunkte als `rosterId`; `lead` = Vorsprung davor (negativ = Rückstand). */
+  | { kind: 'aheadInPoints'; rosterId: number; lead: number };
+
+export interface Scenario {
+  conditions: ScenarioCondition[];
+}
+
+export interface StakeScenarios<Stake> {
+  stake: Stake;
+  /** Jedes Szenario allein reicht („eine davon"); leer bei sicher/raus. */
+  scenarios: Scenario[];
+}
+
+export interface TeamScenarios {
+  playoffs: StakeScenarios<PlayoffStake>;
+  bye: StakeScenarios<ByeStake>;
+}
 
 /** Freilose im Bracket: Auffüllen bis zur nächsten Zweierpotenz (6 Teams → 2). */
 export function playoffByeCount(playoffTeams: number): number {
@@ -22,66 +40,224 @@ export function playoffByeCount(playoffTeams: number): number {
   return 2 ** Math.ceil(Math.log2(playoffTeams)) - playoffTeams;
 }
 
-const score = (row: BaseStanding) => row.wins + row.ties / 2;
+/** Mehr Punkte-Bedingungen pro Szenario liest niemand; begrenzt zugleich die Suche. */
+const MAX_POINTS_CONDITIONS = 3;
+
+const recordScore = (row: BaseStanding) => row.wins + row.ties / 2;
 
 /**
- * Anzahl Teams, die in einem Ausgang vor `rosterId` landen: sicher (`worst`, offene Tiebreaks gegen das Team)
- * oder bestenfalls (`best`, offene Tiebreaks für das Team).
+ * Was ein Team in einem Sieg/Niederlage-Ausgang braucht: 'in', 'out' oder Alternativen von Teams, vor denen
+ * es in Gesamtpunkten landen muss (Tiebreak bei gleicher Bilanz, wie Sleeper: Punkte).
  */
-function teamsAbove(rosterId: number, scores: Map<number, number>, pointsFor: Map<number, number>, mode: 'worst' | 'best'): number {
+type Requirement = 'in' | 'out' | number[][];
+
+interface League {
+  pairings: Array<[number, number]>;
+  baseScore: Map<number, number>;
+  pointsFor: Map<number, number>;
+  rosterIds: number[];
+}
+
+/** Gewinner je Paarung im Ausgang `mask`: Bit gesetzt = zweites Team gewinnt. */
+const winnerOf = (pairing: [number, number], index: number, mask: number) => (mask & (1 << index) ? pairing[1] : pairing[0]);
+
+function opponentOf(league: League, rosterId: number): { index: number; opponent: number } | null {
+  const index = league.pairings.findIndex((pair) => pair.includes(rosterId));
+  if (index < 0) return null;
+  const [first, second] = league.pairings[index];
+  return { index, opponent: first === rosterId ? second : first };
+}
+
+function kSubsets(items: number[], size: number): number[][] {
+  if (size === 0) return [[]];
+  if (items.length < size) return [];
+  const [head, ...rest] = items;
+  return [...kSubsets(rest, size - 1).map((subset) => [head, ...subset]), ...kSubsets(rest, size)];
+}
+
+const leadBetween = (league: League, rosterId: number, other: number) => (league.pointsFor.get(rosterId) ?? 0) - (league.pointsFor.get(other) ?? 0);
+
+/**
+ * Anforderung für `rosterId` im Ausgang `mask` bei `spots` Plätzen. Ein Gleichstand gegen den eigenen Gegner ist
+ * durch das Duell entschieden, wenn der Sieger schon vorne lag (sein Vorsprung wächst); alle anderen Gleichstände
+ * hängen von den Punkten dieser Woche ab und bleiben offen.
+ */
+function requirement(league: League, rosterId: number, mask: number, spots: number): Requirement {
+  const scores = new Map(league.baseScore);
+  league.pairings.forEach((pair, index) => {
+    const winner = winnerOf(pair, index, mask);
+    scores.set(winner, (scores.get(winner) ?? 0) + 1);
+  });
   const own = scores.get(rosterId) ?? 0;
-  const ownPoints = pointsFor.get(rosterId) ?? 0;
-  let above = 0;
-  for (const [other, otherScore] of scores) {
+  const duel = opponentOf(league, rosterId);
+  const won = duel ? winnerOf(league.pairings[duel.index], duel.index, mask) === rosterId : false;
+
+  let behind = 0;
+  const open: number[] = [];
+  for (const other of league.rosterIds) {
     if (other === rosterId) continue;
-    if (otherScore > own) above += 1;
+    const otherScore = scores.get(other) ?? 0;
+    if (otherScore > own) behind += 1;
     else if (otherScore === own) {
-      const lead = ownPoints - (pointsFor.get(other) ?? 0);
-      if (mode === 'worst' ? lead < SAFE_POINTS_LEAD : lead <= -SAFE_POINTS_LEAD) above += 1;
+      const lead = leadBetween(league, rosterId, other);
+      if (duel?.opponent !== other || (won && lead < 0) || (!won && lead > 0)) open.push(other);
+      else if (!won) behind += 1;
     }
   }
-  return above;
+  const allowedLosses = spots - 1 - behind;
+  if (allowedLosses < 0) return 'out';
+  const mustBeat = open.length - allowedLosses;
+  return mustBeat <= 0 ? 'in' : kSubsets(open, mustBeat);
+}
+
+/** Ausgänge, in denen `aheadOf` überhaupt eintreten kann: vor dem eigenen Gegner nach Niederlage ohne Vorsprung nie. */
+function possibleWith(league: League, rosterId: number, mask: number, aheadOf: number[]): boolean {
+  const duel = opponentOf(league, rosterId);
+  if (!duel || !aheadOf.includes(duel.opponent)) return true;
+  const won = winnerOf(league.pairings[duel.index], duel.index, mask) === rosterId;
+  return won || leadBetween(league, rosterId, duel.opponent) > 0;
+}
+
+const satisfied = (needed: Requirement, aheadOf: number[]) =>
+  needed === 'in' || (needed !== 'out' && needed.some((alternative) => alternative.every((team) => aheadOf.includes(team))));
+
+/** Teil-Ausgang: je Paarung null (offen), 0 (erstes Team gewinnt) oder 1 (zweites gewinnt). */
+type PartialOutcome = Array<0 | 1 | null>;
+
+const matches = (partial: PartialOutcome, mask: number) => partial.every((fixed, index) => fixed === null || ((mask >> index) & 1) === fixed);
+
+interface Term {
+  partial: PartialOutcome;
+  aheadOf: number[];
+}
+
+/** `general` deckt mindestens alles ab, was `specific` abdeckt (weniger festgelegt, weniger Punkte-Bedingungen). */
+const generalizes = (general: Term, specific: Term) =>
+  general.partial.every((fixed, index) => fixed === null || fixed === specific.partial[index]) &&
+  general.aheadOf.every((team) => specific.aheadOf.includes(team));
+
+/** Ergebnisse sind leichter zu lesen als Punkte-Bedingungen: erst nach Punkte-Bedingungen, dann nach Länge. */
+const byReadability = (first: Term, second: Term) =>
+  first.aheadOf.length - second.aheadOf.length ||
+  first.partial.filter((fixed) => fixed !== null).length - second.partial.filter((fixed) => fixed !== null).length;
+
+function allPartials(count: number): PartialOutcome[] {
+  if (count === 0) return [[]];
+  return allPartials(count - 1).flatMap((rest): PartialOutcome[] => [[null, ...rest], [0, ...rest], [1, ...rest]]);
 }
 
 /**
- * Lage jedes Teams vor dem letzten Hauptrunden-Spieltag: alle Sieg/Niederlage-Ausgänge der Paarungen
- * durchspielen (2^n, n ≤ 8), Tabelle nach Siegen, Punkte nur als sicherer Tiebreak (siehe SAFE_POINTS_LEAD).
+ * Szenarien als „eine davon reicht"-Liste wie in der Sleeper-App: alle Primterme (festgelegte Ergebnisse +
+ * Punkte-Bedingungen), die in jedem verbleibenden Ausgang reichen, kürzeste zuerst, ohne bereits abgedeckte.
  */
-export function computeFinalWeekStakes(base: BaseStanding[], pairings: Array<[number, number]>, playoffTeams: number): Map<number, TeamStakes> {
-  const byes = playoffByeCount(playoffTeams);
-  const pointsFor = new Map(base.map((row) => [row.rosterId, row.pointsFor]));
-  const outcomes: Array<{ scores: Map<number, number>; winners: Set<number> }> = [];
-  for (let mask = 0; mask < 2 ** pairings.length; mask += 1) {
-    const scores = new Map(base.map((row) => [row.rosterId, score(row)]));
-    const winners = new Set<number>();
-    pairings.forEach(([first, second], index) => {
-      const winner = mask & (1 << index) ? second : first;
-      winners.add(winner);
-      scores.set(winner, (scores.get(winner) ?? 0) + 1);
-    });
-    outcomes.push({ scores, winners });
-  }
+function scenariosFor(league: League, rosterId: number, needed: Requirement[]): Term[] {
+  const masks = needed.map((_, mask) => mask);
+  const candidates = [...new Set(needed.flatMap((entry) => (Array.isArray(entry) ? entry.flat() : [])))].sort((a, b) => a - b);
+  const aheadSets = Array.from({ length: Math.min(candidates.length, MAX_POINTS_CONDITIONS) + 1 }, (_, size) => kSubsets(candidates, size)).flat();
+  const reachable = (term: Term) => masks.filter((mask) => matches(term.partial, mask) && possibleWith(league, rosterId, mask, term.aheadOf));
 
-  const classify = (rosterId: number, spots: number) => {
-    const guaranteed = (outcome: (typeof outcomes)[number]) => teamsAbove(rosterId, outcome.scores, pointsFor, 'worst') < spots;
-    const possible = (outcome: (typeof outcomes)[number]) => teamsAbove(rosterId, outcome.scores, pointsFor, 'best') < spots;
-    const plays = pairings.some((pair) => pair.includes(rosterId));
-    const withWin = plays ? outcomes.filter((outcome) => outcome.winners.has(rosterId)) : outcomes;
-    return {
-      always: outcomes.every(guaranteed),
-      never: !outcomes.some(possible),
-      winSuffices: withWin.every(guaranteed),
-    };
+  const valid: Term[] = [];
+  for (const partial of allPartials(league.pairings.length)) {
+    for (const aheadOf of aheadSets) {
+      const term = { partial, aheadOf };
+      const relevant = reachable(term);
+      if (relevant.length > 0 && relevant.every((mask) => satisfied(needed[mask], aheadOf))) valid.push(term);
+    }
+  }
+  const prime = valid.filter((term) => !valid.some((other) => other !== term && generalizes(other, term)));
+  prime.sort(byReadability);
+
+  const chosen: Term[] = [];
+  for (const term of prime) {
+    const covered = reachable(term).every((mask) =>
+      chosen.some((picked) => matches(picked.partial, mask) && picked.aheadOf.every((team) => term.aheadOf.includes(team))),
+    );
+    if (!covered) chosen.push(term);
+  }
+  return chosen;
+}
+
+const fixedWinner = (pairing: [number, number], fixed: 0 | 1) => pairing[fixed];
+
+const cents = (value: number) => Math.round(value * 100) / 100;
+
+function describeTerm(league: League, rosterId: number, term: Term): Scenario {
+  const conditions: ScenarioCondition[] = [];
+  const duel = opponentOf(league, rosterId);
+  let aheadOf = term.aheadOf;
+
+  // Vor dem Gegner mit Rückstand landen geht nur mit Sieg: als „Sieg mit X+" anzeigen.
+  const impliedWin = duel && term.partial[duel.index] === null && aheadOf.includes(duel.opponent) && leadBetween(league, rosterId, duel.opponent) <= 0;
+  const ownFixed = duel ? (impliedWin ? (league.pairings[duel.index][0] === rosterId ? 0 : 1) : term.partial[duel.index]) : null;
+  if (duel && ownFixed !== null) {
+    const won = fixedWinner(league.pairings[duel.index], ownFixed) === rosterId;
+    const result: ScenarioCondition = { kind: 'result', won };
+    if (aheadOf.includes(duel.opponent)) {
+      const lead = cents(leadBetween(league, rosterId, duel.opponent));
+      if (won) result.winByMoreThan = -lead;
+      else result.loseByLessThan = lead;
+      aheadOf = aheadOf.filter((team) => team !== duel.opponent);
+    }
+    conditions.push(result);
+  }
+  term.partial.forEach((fixed, index) => {
+    if (fixed === null || index === duel?.index) return;
+    const pair = league.pairings[index];
+    conditions.push({ kind: 'loss', rosterId: fixedWinner(pair, fixed) === pair[0] ? pair[1] : pair[0] });
+  });
+  for (const other of aheadOf) conditions.push({ kind: 'aheadInPoints', rosterId: other, lead: cents(leadBetween(league, rosterId, other)) });
+  return { conditions };
+}
+
+interface Verdict {
+  always: boolean;
+  never: boolean;
+  winSuffices: boolean;
+}
+
+function analyze<Stake>(league: League, rosterId: number, spots: number, label: (verdict: Verdict) => Stake): StakeScenarios<Stake> {
+  const needed = Array.from({ length: 2 ** league.pairings.length }, (_, mask) => requirement(league, rosterId, mask, spots));
+  const duel = opponentOf(league, rosterId);
+  const wonIn = (mask: number) => !duel || winnerOf(league.pairings[duel.index], duel.index, mask) === rosterId;
+  const verdict: Verdict = {
+    always: needed.every((entry) => entry === 'in'),
+    never: needed.every((entry) => entry === 'out'),
+    winSuffices: needed.every((entry, mask) => !wonIn(mask) || entry === 'in'),
   };
+  const scenarios = verdict.always || verdict.never ? [] : scenariosFor(league, rosterId, needed).map((term) => describeTerm(league, rosterId, term));
+  return { stake: label(verdict), scenarios };
+}
 
-  const stakes = new Map<number, TeamStakes>();
+const playoffLabel = ({ always, never, winSuffices }: Verdict): PlayoffStake =>
+  always ? 'clinched' : never ? 'eliminated' : winSuffices ? 'winAndIn' : 'needsHelp';
+const byeLabel = ({ always, never, winSuffices }: Verdict): ByeStake => (never ? 'none' : always ? 'clinched' : winSuffices ? 'winForBye' : 'possible');
+
+/**
+ * Lage jedes Teams vor dem letzten Hauptrunden-Spieltag: alle Sieg/Niederlage-Ausgänge der Paarungen
+ * durchspielen (2^n), Tabelle nach Bilanz, bei Gleichstand Gesamtpunkte. Punkte gelten nur im direkten Duell
+ * als entschieden (der vorne liegende Sieger baut aus); sonst werden sie zur Bedingung im Szenario.
+ */
+export function computeFinalWeekScenarios(base: BaseStanding[], pairings: Array<[number, number]>, playoffTeams: number): Map<number, TeamScenarios> {
+  const league: League = {
+    pairings,
+    baseScore: new Map(base.map((row) => [row.rosterId, recordScore(row)])),
+    pointsFor: new Map(base.map((row) => [row.rosterId, row.pointsFor])),
+    rosterIds: base.map((row) => row.rosterId),
+  };
+  const byes = playoffByeCount(playoffTeams);
+  const result = new Map<number, TeamScenarios>();
   for (const row of base) {
-    const playoff = classify(row.rosterId, playoffTeams);
-    const bye = byes > 0 ? classify(row.rosterId, byes) : null;
-    stakes.set(row.rosterId, {
-      playoffs: playoff.always ? 'clinched' : playoff.never ? 'eliminated' : playoff.winSuffices ? 'winAndIn' : 'needsHelp',
-      bye: !bye || bye.never ? 'none' : bye.always ? 'clinched' : bye.winSuffices ? 'winForBye' : 'possible',
+    result.set(row.rosterId, {
+      playoffs: analyze(league, row.rosterId, playoffTeams, playoffLabel),
+      bye: byes > 0 ? analyze(league, row.rosterId, byes, byeLabel) : { stake: 'none', scenarios: [] },
     });
   }
-  return stakes;
+  return result;
+}
+
+/** Nur die Einstufung (Karten-Label); Details siehe computeFinalWeekScenarios. */
+export function computeFinalWeekStakes(base: BaseStanding[], pairings: Array<[number, number]>, playoffTeams: number): Map<number, TeamStakes> {
+  return new Map(
+    [...computeFinalWeekScenarios(base, pairings, playoffTeams)].map(([rosterId, team]) => [rosterId, { playoffs: team.playoffs.stake, bye: team.bye.stake }]),
+  );
 }

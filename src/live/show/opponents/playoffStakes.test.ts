@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BaseStanding } from '../../events/standings';
-import { computeFinalWeekStakes, playoffByeCount } from './playoffStakes';
+import { computeFinalWeekScenarios, computeFinalWeekStakes, playoffByeCount } from './playoffStakes';
 
 /** [rosterId, wins, pointsFor]; Niederlagen spielen für die Tabelle keine Rolle. */
 function table(rows: Array<[number, number, number]>): BaseStanding[] {
@@ -43,12 +43,66 @@ describe('computeFinalWeekStakes', () => {
     expect(playoffs(8)).toBe('eliminated');
   });
 
-  it('Punkte entscheiden einen Gleichstand erst ab 100 Punkten Vorsprung', () => {
-    const tight = computeFinalWeekStakes(table([[1, 8, 1500], [2, 8, 1450], [3, 1, 1000], [4, 1, 1000]]), [[1, 3], [2, 4]], 1);
-    // Beide können auf 9 Siege kommen; 50 Punkte Vorsprung sind kein sicherer Tiebreak.
-    expect(tight.get(1)?.playoffs).toBe('needsHelp');
-    const clear = computeFinalWeekStakes(table([[1, 8, 1600], [2, 8, 1450], [3, 1, 1000], [4, 1, 1000]]), [[1, 3], [2, 4]], 1);
-    expect(clear.get(1)?.playoffs).toBe('winAndIn');
+  it('Punkte-Gleichstand: nur im direkten Duell entschieden, sonst offen egal wie groß der Vorsprung', () => {
+    // 1 und 2 spielen nicht gegeneinander: beide können 9 Siege holen, die Wochenpunkte entscheiden.
+    const apart = computeFinalWeekStakes(table([[1, 8, 1600], [2, 8, 1450], [3, 1, 1000], [4, 1, 1000]]), [[1, 3], [2, 4]], 1);
+    expect(apart.get(1)?.playoffs).toBe('needsHelp');
+    // Im direkten Duell baut der Sieger, der vorne liegt, aus; der Sieger, der hinten liegt, braucht genug Abstand.
+    const duel = computeFinalWeekStakes(table([[1, 8, 1500], [2, 8, 1450], [3, 1, 1000], [4, 1, 1000]]), [[1, 2], [3, 4]], 1);
+    expect(duel.get(1)?.playoffs).toBe('winAndIn');
+    expect(duel.get(2)?.playoffs).toBe('winAndIn');
+  });
+
+  // Sleeper-Stand vor Woche 14 (2026), Liga 1381214374626099200: 10 Teams, 6 in die Playoffs, 2 Freilose.
+  const week14: BaseStanding[] = [
+    { rosterId: 1, wins: 11, losses: 2, ties: 0, pointsFor: 1639.46 }, // Falken
+    { rosterId: 2, wins: 8, losses: 5, ties: 0, pointsFor: 1578.44 }, // Otters
+    { rosterId: 3, wins: 5, losses: 7, ties: 1, pointsFor: 1612.04 }, // Greifer
+    { rosterId: 4, wins: 5, losses: 8, ties: 0, pointsFor: 1320.88 }, // Raumkommando
+    { rosterId: 5, wins: 5, losses: 8, ties: 0, pointsFor: 1267.88 }, // Halunken
+    { rosterId: 6, wins: 7, losses: 6, ties: 0, pointsFor: 1530.32 }, // Eselspinguine
+    { rosterId: 7, wins: 7, losses: 6, ties: 0, pointsFor: 1592.66 }, // Hedgehogs
+    { rosterId: 8, wins: 4, losses: 9, ties: 0, pointsFor: 1531.78 }, // 31er
+    { rosterId: 9, wins: 6, losses: 6, ties: 1, pointsFor: 1579.88 }, // maria hilf
+    { rosterId: 10, wins: 6, losses: 7, ties: 0, pointsFor: 1559.64 }, // Ottakring
+  ];
+  const week14Pairings: Array<[number, number]> = [[1, 8], [2, 4], [3, 9], [5, 10], [6, 7]];
+
+  it('echte Woche 14 (2026): Greifer-Sieg schlägt maria hilf im direkten Duell, Punkte-Tiebreak entschieden', () => {
+    // Sleeper: Greifer „Clinches playoffs with: Win".
+    const real = computeFinalWeekStakes(week14, week14Pairings, 6);
+    expect(real.get(3)?.playoffs).toBe('winAndIn');
+    expect(real.get(9)?.playoffs).toBe('winAndIn');
+    expect(real.get(2)?.bye).toBe('winForBye');
+  });
+
+  it('echte Woche 14: Szenarien wie in der Sleeper-App (plus von Sleeper ausgelassene gültige Wege)', () => {
+    const scenarios = computeFinalWeekScenarios(week14, week14Pairings, 6);
+    const conditions = (rosterId: number, kind: 'playoffs' | 'bye') => scenarios.get(rosterId)?.[kind].scenarios.map((scenario) => scenario.conditions);
+    const win = { kind: 'result', won: true };
+    expect(conditions(2, 'bye')).toEqual([
+      [win],
+      [{ kind: 'loss', rosterId: 7 }, { kind: 'aheadInPoints', rosterId: 6, lead: 48.12 }],
+      [{ kind: 'loss', rosterId: 6 }, { kind: 'aheadInPoints', rosterId: 7, lead: -14.22 }],
+    ]);
+    expect(conditions(7, 'bye')).toEqual([[win, { kind: 'loss', rosterId: 2 }, { kind: 'aheadInPoints', rosterId: 2, lead: 14.22 }]]);
+    expect(conditions(6, 'bye')).toEqual([[win, { kind: 'loss', rosterId: 2 }, { kind: 'aheadInPoints', rosterId: 2, lead: -48.12 }]]);
+    expect(conditions(9, 'playoffs')).toEqual([[win], [{ kind: 'loss', rosterId: 10 }]]);
+    expect(conditions(3, 'playoffs')).toEqual([[win]]);
+    expect(conditions(4, 'playoffs')).toEqual([
+      [win, { kind: 'loss', rosterId: 3 }, { kind: 'loss', rosterId: 10 }, { kind: 'aheadInPoints', rosterId: 5, lead: 53 }, { kind: 'aheadInPoints', rosterId: 10, lead: -238.76 }],
+    ]);
+    expect(conditions(5, 'playoffs')).toEqual([
+      [{ kind: 'result', won: true, winByMoreThan: 291.76 }, { kind: 'loss', rosterId: 4 }, { kind: 'loss', rosterId: 3 }],
+      [{ kind: 'result', won: true, winByMoreThan: 291.76 }, { kind: 'loss', rosterId: 3 }, { kind: 'aheadInPoints', rosterId: 4, lead: -53 }],
+    ]);
+    expect(conditions(10, 'playoffs')).toEqual([
+      [win],
+      [{ kind: 'loss', rosterId: 4 }, { kind: 'loss', rosterId: 3 }, { kind: 'aheadInPoints', rosterId: 5, lead: 291.76 }],
+      [{ kind: 'loss', rosterId: 3 }, { kind: 'aheadInPoints', rosterId: 4, lead: 238.76 }, { kind: 'aheadInPoints', rosterId: 5, lead: 291.76 }],
+    ]);
+    expect(scenarios.get(8)?.playoffs).toEqual({ stake: 'eliminated', scenarios: [] });
+    expect(scenarios.get(1)?.bye).toEqual({ stake: 'clinched', scenarios: [] });
   });
 
   it('Freilos: sicher, Sieg = Freilos, möglich, keins', () => {
