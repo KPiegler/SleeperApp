@@ -1,4 +1,4 @@
-import type { BaseStanding } from '../../events/standings';
+import type { BaseStanding } from '../events/standings';
 
 // Sleeper-Stand vor Woche 14 (2026), Liga 1381214374626099200: 10 Teams, 6 in die Playoffs, 2 Freilose.
 export const week14: BaseStanding[] = [

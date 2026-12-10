@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BaseStanding } from '../../events/standings';
+import type { BaseStanding } from '../events/standings';
 import { computeFinalWeekScenarios, computeFinalWeekStakes, playoffByeCount } from './playoffStakes';
 import { week14, week14Pairings } from './week14.fixture';
 

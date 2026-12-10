@@ -3,6 +3,7 @@ import { createEngineState, detectPlayEvents, detectSnapshotEvents } from './det
 import type { DetectorContext } from './detectors';
 import type { LiveSnapshot, SnapshotSide } from './snapshot';
 import type { BigPlay } from '../../lib/bigPlays';
+import { week14, week14Pairings } from '../playoffs/week14.fixture';
 
 function side(partial: Partial<SnapshotSide> & { rosterId: number; points: number }): SnapshotSide {
   return {
@@ -202,6 +203,50 @@ describe('playoff race', () => {
       prev = next;
     });
     expect(race).toEqual([]);
+  });
+});
+
+describe('final week locks (exact clinch / elimination)', () => {
+  // Wochenpunkte je Team; finished = Matchup beendet.
+  function week(at: number, points: Record<number, number>, finished: number[]): LiveSnapshot {
+    return {
+      at,
+      matchups: week14Pairings.map(([first, second], index) => ({
+        matchupId: index + 1,
+        sides: [side({ rosterId: first, points: points[first] ?? 0, finished: finished.includes(first) }), side({ rosterId: second, points: points[second] ?? 0, finished: finished.includes(second) })],
+      })),
+      playerStatus: {},
+    };
+  }
+  const ctx = context({ baseStandings: week14, playoffTeams: 6, isFinalRegularWeek: true, teamName: (rosterId) => `T${rosterId}`, matchupOfRoster: (rosterId) => week14Pairings.findIndex((pair) => pair.includes(rosterId)) + 1 });
+  const locks = (events: ReturnType<typeof detectSnapshotEvents>) =>
+    events.flatMap((event) => (event.type === 'playoffRace' && (event.change === 'clinched' || event.change === 'eliminated') ? [[event.rosterIds[0], event.change, event.goal ?? null, event.reason ?? null]] : []));
+
+  it('Greifer schlägt maria hilf: Greifer sicher, Raumkommando und Halunken raus, Grund = beendetes Matchup', () => {
+    const state = createEngineState();
+    const running = week(0, { 3: 80, 9: 70 }, []);
+    expect(locks(detectSnapshotEvents(null, running, ctx, state))).toEqual([]);
+    const done = week(1, { 3: 120.5, 9: 101.2 }, [3, 9]);
+    expect(locks(detectSnapshotEvents(running, done, ctx, state))).toEqual([
+      [3, 'clinched', 'playoffs', 'Sieg gegen T9'],
+      [4, 'eliminated', null, 'T9 verliert'],
+      [5, 'eliminated', null, 'T9 verliert'],
+    ]);
+    // Einmal je Team und Ziel.
+    expect(locks(detectSnapshotEvents(done, week(2, { 3: 120.5, 9: 101.2 }, [3, 9]), ctx, state))).toEqual([]);
+  });
+
+  it('schon vor dem Spieltag sicher (Falken) oder raus (31er): kein neuer Moment', () => {
+    const state = createEngineState();
+    const done = week(1, { 1: 130, 8: 90 }, [1, 8]);
+    expect(locks(detectSnapshotEvents(week(0, {}, []), done, ctx, state))).toEqual([]);
+  });
+
+  it('Freilos sicher als eigenes Ziel', () => {
+    const state = createEngineState();
+    // Otters gewinnen: 9-5, nur Falken können vorne liegen → Freilos sicher.
+    const done = week(1, { 2: 130, 4: 90 }, [2, 4]);
+    expect(locks(detectSnapshotEvents(week(0, {}, []), done, ctx, state))).toContainEqual([2, 'clinched', 'bye', 'Sieg gegen T4']);
   });
 });
 

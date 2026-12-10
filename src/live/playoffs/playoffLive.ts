@@ -1,4 +1,4 @@
-import type { BaseStanding } from '../../events/standings';
+import type { BaseStanding } from '../events/standings';
 import type { Scenario, ScenarioCondition, TeamScenarios } from './playoffStakes';
 
 /** Teams, die einer Seite eines Matchups die Daumen drücken (ihr Weg braucht die Niederlage der anderen Seite). */

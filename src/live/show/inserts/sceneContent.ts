@@ -169,9 +169,12 @@ function playoffScene(members: LiveEventOf<'playoffRace'>[], context: InsertCont
     .map((row) => ({ rosterId: row.rosterId, teamName: row.teamName, avatarUrl: row.avatarUrl, accent: fantasyAccent(row.rosterId), record: record(row), seedBefore: before(row), seedAfter: row.seed }));
 
   const labels = new Set(movers.map((mover) => mover.label));
+  const clinched = members.filter((member) => member.change === 'clinched');
   const word = labels.has('sicher')
-    ? 'Playoffs sicher'
-    : labels.has('vorbei') && movers.length === 1
+    ? clinched.every((member) => member.goal === 'bye')
+      ? 'Freilos sicher'
+      : 'Playoffs sicher'
+    : labels.has('vorbei') && !labels.has('rein')
       ? 'Playoffs vorbei'
       : labels.has('rein') && labels.has('raus')
         ? 'Neue Playoff-Plätze'
@@ -181,7 +184,13 @@ function playoffScene(members: LiveEventOf<'playoffRace'>[], context: InsertCont
             ? 'Raus aus den Playoffs'
             : 'Tabelle in Bewegung';
   const hero = movers[0]?.team ?? teamOfRow(standings[0], context);
-  const kicker = movers.length === 1 ? `${hero.ownerName} · ${hero.teamName}` : `Playoff-Rennen · ${movers.length} Wechsel`;
+  // Am letzten Spieltag steht in der Kicker-Zeile, welches Ergebnis es entschieden hat (sketch-v23 Grund-Streifen).
+  const reason = members.find((member) => member.reason)?.reason;
+  const kicker = reason
+    ? `${hero.teamName} · ${reason}`
+    : movers.length === 1
+      ? `${hero.ownerName} · ${hero.teamName}`
+      : `Playoff-Rennen · ${movers.length} Wechsel`;
   return { kind: 'playoff', team: hero, word, kicker, movers, rows, cutAfterSeed: cut };
 }
 

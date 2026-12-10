@@ -1,6 +1,6 @@
 import type { ShowModel } from '../model';
-import { liveWeekFrom, type LiveWeek } from './playoffLive';
-import { computeFinalWeekScenarios, type TeamScenarios } from './playoffStakes';
+import { liveWeekFrom, type LiveWeek } from '../../playoffs/playoffLive';
+import { computeFinalWeekScenarios, type TeamScenarios } from '../../playoffs/playoffStakes';
 
 /** Playoff-Lage am letzten Hauptrunden-Spieltag: exakte Wege (beendete Matchups fix) + Live-Stand der Woche. */
 export interface PlayoffOutlook {

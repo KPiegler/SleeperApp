@@ -1,4 +1,4 @@
-import type { BaseStanding } from '../../events/standings';
+import type { BaseStanding } from '../events/standings';
 
 /** Was das letzte Hauptrunden-Spiel für die Playoffs bedeutet. */
 export type PlayoffStake = 'clinched' | 'winAndIn' | 'needsHelp' | 'eliminated';
@@ -230,7 +230,7 @@ interface Verdict {
   winSuffices: boolean;
 }
 
-function analyze<Stake>(league: League, rosterId: number, spots: number, label: (verdict: Verdict) => Stake): StakeScenarios<Stake> {
+function analyze<Stake>(league: League, rosterId: number, spots: number, label: (verdict: Verdict) => Stake, withPaths: boolean): StakeScenarios<Stake> {
   const needed: Requirement[] = [];
   for (const mask of league.masks) needed[mask] = requirement(league, rosterId, mask, spots);
   const entries = league.masks.map((mask) => needed[mask]);
@@ -243,7 +243,7 @@ function analyze<Stake>(league: League, rosterId: number, spots: number, label: 
     // Eigenes Matchup beendet: der Sieg ist kein Hebel mehr, nur noch „sicher" zählt.
     winSuffices: league.final.has(rosterId) ? always : league.masks.every((mask) => !wonIn(mask) || needed[mask] === 'in'),
   };
-  const scenarios = verdict.always || verdict.never ? [] : scenariosFor(league, rosterId, needed).map((term) => describeTerm(league, rosterId, term));
+  const scenarios = !withPaths || verdict.always || verdict.never ? [] : scenariosFor(league, rosterId, needed).map((term) => describeTerm(league, rosterId, term));
   return { stake: label(verdict), scenarios };
 }
 
@@ -262,6 +262,8 @@ export function computeFinalWeekScenarios(
   pairings: Array<[number, number]>,
   playoffTeams: number,
   finalPoints: ReadonlyMap<number, number> = new Map(),
+  /** false = nur die Einstufung (schnell, für die Event-Erkennung je Poll). */
+  withPaths = true,
 ): Map<number, TeamScenarios> {
   // Ein beendetes Matchup zählt nur mit klarem Sieger (Unentschieden kennt die Ausgangs-Maske nicht).
   const finishedPairings = pairings
@@ -283,8 +285,8 @@ export function computeFinalWeekScenarios(
   const result = new Map<number, TeamScenarios>();
   for (const row of base) {
     result.set(row.rosterId, {
-      playoffs: analyze(league, row.rosterId, playoffTeams, playoffLabel),
-      bye: byes > 0 ? analyze(league, row.rosterId, byes, byeLabel) : { stake: 'none', scenarios: [] },
+      playoffs: analyze(league, row.rosterId, playoffTeams, playoffLabel, withPaths),
+      bye: byes > 0 ? analyze(league, row.rosterId, byes, byeLabel, withPaths) : { stake: 'none', scenarios: [] },
     });
   }
   return result;
@@ -298,6 +300,6 @@ export function computeFinalWeekStakes(
   finalPoints?: ReadonlyMap<number, number>,
 ): Map<number, TeamStakes> {
   return new Map(
-    [...computeFinalWeekScenarios(base, pairings, playoffTeams, finalPoints)].map(([rosterId, team]) => [rosterId, { playoffs: team.playoffs.stake, bye: team.bye.stake }]),
+    [...computeFinalWeekScenarios(base, pairings, playoffTeams, finalPoints, false)].map(([rosterId, team]) => [rosterId, { playoffs: team.playoffs.stake, bye: team.bye.stake }]),
   );
 }

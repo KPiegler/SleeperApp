@@ -6,7 +6,7 @@ import { IDENTITY_EASE, IDENTITY_TRANSITION, layoutIds } from './identity';
 import { TeamAvatar } from './media';
 import type { ShowStandingRow } from './model';
 import type { PlayoffOutlook } from './opponents/playoffOutlook';
-import { playoffByeCount, type PlayoffStake } from './opponents/playoffStakes';
+import { playoffByeCount, type PlayoffStake } from '../playoffs/playoffStakes';
 import { useDeltaTracker } from './pointsDelta';
 
 function record(row: ShowStandingRow): string {

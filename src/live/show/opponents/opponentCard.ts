@@ -4,7 +4,7 @@ import { computeStreaks, type TeamStreak } from '../../../lib/streaks';
 import { formatPercent, formatProjection } from '../format';
 import type { ShowMatchup, ShowModel, ShowSide } from '../model';
 import { duelsBetween, type DuelGame, type LeagueHistory } from './leagueHistory';
-import { computeFinalWeekStakes, playoffByeCount, type TeamStakes } from './playoffStakes';
+import { computeFinalWeekStakes, playoffByeCount, type TeamStakes } from '../../playoffs/playoffStakes';
 
 export type OpponentMoodKind =
   | 'decider'

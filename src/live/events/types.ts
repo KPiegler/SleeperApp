@@ -101,6 +101,10 @@ export type LiveEvent =
       type: 'playoffRace';
       /** reorder = Tabelle stellt sich um (ohne Playoff-Status-Wechsel nach Haltezeit). */
       change: 'in' | 'out' | 'clinched' | 'eliminated' | 'reorder';
+      /** Bei clinched: Playoffs oder Freilos (Top-Seeds überspringen Runde 1). */
+      goal?: 'playoffs' | 'bye';
+      /** Bei clinched/eliminated am letzten Spieltag: welches Ergebnis es entschieden hat. */
+      reason?: string;
       seed: number | null;
       /** rosterIds vorher/nachher (Platz 1 zuerst); gesetzt bei reorder. */
       previousOrder?: number[];

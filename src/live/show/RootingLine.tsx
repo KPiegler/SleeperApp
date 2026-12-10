@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo } from 'react';
 import { fantasyAccent } from './format';
 import { TeamAvatar } from './media';
 import type { ShowMatchup, ShowStandingRow } from './model';
-import { rootingInterests } from './opponents/playoffLive';
+import { rootingInterests } from '../playoffs/playoffLive';
 import type { PlayoffOutlook } from './opponents/playoffOutlook';
 
 interface PlayoffContextValue {
