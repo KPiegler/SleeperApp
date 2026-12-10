@@ -1,4 +1,4 @@
-import { computeFinalWeekStakes } from '../playoffs/playoffStakes';
+import { computeFinalWeekStakes, pairingsOf } from '../playoffs/playoffStakes';
 import type { BigPlay } from '../../lib/bigPlays';
 import type { FeatureId } from '../settings/registry';
 import { computeLiveStandings } from './standings';
@@ -380,6 +380,9 @@ function detectPlayoffRace(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: D
   if (ctx.baseStandings.length === 0) return [];
   const standings = computeLiveStandings(ctx.baseStandings, next);
   const table = detectTableReorder(standings, next.at, ctx, state);
+  // Locks zuerst: ein Team, dessen Playoff-Frage fest steht, bekommt kein zusätzliches rein/raus mehr.
+  const locks = ctx.isFinalRegularWeek ? detectFinalWeekLocks(prev, next, ctx, state, standings) : [];
+  const locked = (rosterId: number) => state.fired.has(`lock:${rosterId}:playoffs`) || state.fired.has(`lock:${rosterId}:out`);
   const entering: LiveEvent[] = [];
   const leaving: LiveEvent[] = [];
 
@@ -393,6 +396,10 @@ function detectPlayoffRace(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: D
       seed: row.seed,
     };
 
+    if (locked(row.rosterId)) {
+      delete state.racePending[row.rosterId];
+      continue;
+    }
     const announced = state.raceStatus[row.rosterId];
     if (announced === undefined) {
       state.raceStatus[row.rosterId] = inNow;
@@ -424,7 +431,6 @@ function detectPlayoffRace(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: D
     };
     (inNow ? entering : leaving).push(event);
   }
-  const locks = ctx.isFinalRegularWeek ? detectFinalWeekLocks(prev, next, ctx, state, standings) : [];
   return [...locks, ...entering, ...leaving, ...table];
 }
 
@@ -455,25 +461,27 @@ function finishedReason(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: Dete
  * Matchups fix, Rest durchgespielt). Nur Wechsel gegenüber der Lage vor dem Spieltag, je Team und Ziel einmal.
  */
 function detectFinalWeekLocks(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: DetectorContext, state: EngineState, standings: Array<{ rosterId: number; seed: number }>): LiveEvent[] {
-  const pairings = next.matchups.flatMap((matchup): Array<[number, number]> => (matchup.sides[1] ? [[matchup.sides[0].rosterId, matchup.sides[1].rosterId]] : []));
+  const pairings = pairingsOf(next.matchups);
   const finals = finishedSides(next);
   if (finals.size === 0) return [];
   const before = computeFinalWeekStakes(ctx.baseStandings, pairings, ctx.playoffTeams);
   const now = computeFinalWeekStakes(ctx.baseStandings, pairings, ctx.playoffTeams, finals);
   const events: LiveEvent[] = [];
+  // Erster Snapshot (Reload, zweites Gerät, Show-Start am Montag): Bekanntes still übernehmen wie beim Rennen.
+  const silent = prev === null;
   for (const [rosterId, stakes] of now) {
     const seed = standings.find((row) => row.rosterId === rosterId)?.seed ?? null;
     const base = { type: 'playoffRace' as const, style: 'takeover' as const, priority: PRIORITY.playoffRace, occurredAt: next.at, matchupId: ctx.matchupOfRoster(rosterId), rosterIds: [rosterId], seed };
     const reason = () => finishedReason(prev, next, ctx, rosterId);
     const name = ctx.teamName(rosterId);
     const previous = before.get(rosterId);
-    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'clinched' && once(state, `lock:${rosterId}:playoffs`)) {
+    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'clinched' && once(state, `lock:${rosterId}:playoffs`) && !silent) {
       events.push({ ...base, id: `lock:${rosterId}:playoffs`, change: 'clinched', goal: 'playoffs', reason: reason(), headline: 'PLAYOFFS!', detail: `${name} ist sicher in den Playoffs` });
     }
-    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'eliminated' && once(state, `lock:${rosterId}:out`)) {
+    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'eliminated' && once(state, `lock:${rosterId}:out`) && !silent) {
       events.push({ ...base, id: `lock:${rosterId}:out`, change: 'eliminated', reason: reason(), headline: 'RAUS', detail: `${name} kann die Playoffs nicht mehr erreichen` });
     }
-    if (stakes.bye !== previous?.bye && stakes.bye === 'clinched' && once(state, `lock:${rosterId}:bye`)) {
+    if (stakes.bye !== previous?.bye && stakes.bye === 'clinched' && once(state, `lock:${rosterId}:bye`) && !silent) {
       events.push({ ...base, id: `lock:${rosterId}:bye`, change: 'clinched', goal: 'bye', reason: reason(), headline: 'FREILOS!', detail: `${name} hat das Freilos sicher` });
     }
   }

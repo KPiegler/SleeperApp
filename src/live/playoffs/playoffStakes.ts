@@ -34,6 +34,11 @@ export interface TeamScenarios {
   bye: StakeScenarios<ByeStake>;
 }
 
+/** Paarungen der Woche (Spielfrei ausgelassen) aus Matchups mit zwei Seiten. */
+export function pairingsOf(matchups: ReadonlyArray<{ sides: readonly [{ rosterId: number }, { rosterId: number } | null] }>): Array<[number, number]> {
+  return matchups.flatMap((matchup): Array<[number, number]> => (matchup.sides[1] ? [[matchup.sides[0].rosterId, matchup.sides[1].rosterId]] : []));
+}
+
 /** Freilose im Bracket: Auffüllen bis zur nächsten Zweierpotenz (6 Teams → 2). */
 export function playoffByeCount(playoffTeams: number): number {
   if (playoffTeams < 2) return 0;
@@ -42,6 +47,13 @@ export function playoffByeCount(playoffTeams: number): number {
 
 /** Mehr Punkte-Bedingungen pro Szenario liest niemand; begrenzt zugleich die Suche. */
 const MAX_POINTS_CONDITIONS = 3;
+/**
+ * Die Wege-Suche wächst mit 3^n Teil-Ausgängen × Punkte-Kombinationen × 2^n Ausgängen (Review 2026-12-10:
+ * 5 Paarungen 71 ms, 6 ≈ 0,5 s, 7 ≈ 100 s im schlimmsten Fall). Ab 7 Paarungen nur die Einstufung, bei 6
+ * höchstens zwei Punkte-Bedingungen je Weg.
+ */
+const MAX_PATH_PAIRINGS = 6;
+const pointsConditionLimit = (pairings: number) => (pairings >= MAX_PATH_PAIRINGS ? 2 : MAX_POINTS_CONDITIONS);
 
 const recordScore = (row: BaseStanding) => row.wins + row.ties / 2;
 
@@ -82,9 +94,15 @@ function kSubsets(items: number[], size: number): number[][] {
 
 const leadBetween = (league: League, rosterId: number, other: number) => (league.pointsFor.get(rosterId) ?? 0) - (league.pointsFor.get(other) ?? 0);
 
-/** Beide Matchups beendet: der Punkte-Vergleich steht fest (true = vorne, false = nicht vorne). */
-const decidedAhead = (league: League, rosterId: number, other: number): boolean | null =>
-  league.final.has(rosterId) && league.final.has(other) ? leadBetween(league, rosterId, other) > 0 : null;
+/**
+ * Beide Matchups beendet: der Punkte-Vergleich steht fest (true = vorne, false = hinten). Exakt gleiche
+ * Gesamtpunkte bleiben offen: welchen weiteren Tiebreak die Liga dann nutzt, ist unbekannt.
+ */
+function decidedAhead(league: League, rosterId: number, other: number): boolean | null {
+  if (!league.final.has(rosterId) || !league.final.has(other)) return null;
+  const lead = leadBetween(league, rosterId, other);
+  return lead === 0 ? null : lead > 0;
+}
 
 /**
  * Anforderung für `rosterId` im Ausgang `mask` bei `spots` Plätzen. Ein Gleichstand gegen den eigenen Gegner ist
@@ -166,7 +184,7 @@ function allPartials(count: number): PartialOutcome[] {
 function scenariosFor(league: League, rosterId: number, needed: Requirement[]): Term[] {
   const masks = league.masks;
   const candidates = [...new Set(needed.flatMap((entry) => (Array.isArray(entry) ? entry.flat() : [])))].sort((a, b) => a - b);
-  const aheadSets = Array.from({ length: Math.min(candidates.length, MAX_POINTS_CONDITIONS) + 1 }, (_, size) => kSubsets(candidates, size)).flat();
+  const aheadSets = Array.from({ length: Math.min(candidates.length, pointsConditionLimit(league.pairings.length)) + 1 }, (_, size) => kSubsets(candidates, size)).flat();
   const reachable = (term: Term) => masks.filter((mask) => matches(term.partial, mask) && possibleWith(league, rosterId, mask, term.aheadOf));
 
   const valid: Term[] = [];
@@ -243,7 +261,8 @@ function analyze<Stake>(league: League, rosterId: number, spots: number, label: 
     // Eigenes Matchup beendet: der Sieg ist kein Hebel mehr, nur noch „sicher" zählt.
     winSuffices: league.final.has(rosterId) ? always : league.masks.every((mask) => !wonIn(mask) || needed[mask] === 'in'),
   };
-  const scenarios = !withPaths || verdict.always || verdict.never ? [] : scenariosFor(league, rosterId, needed).map((term) => describeTerm(league, rosterId, term));
+  const searchPaths = withPaths && league.pairings.length <= MAX_PATH_PAIRINGS;
+  const scenarios = !searchPaths || verdict.always || verdict.never ? [] : scenariosFor(league, rosterId, needed).map((term) => describeTerm(league, rosterId, term));
   return { stake: label(verdict), scenarios };
 }
 

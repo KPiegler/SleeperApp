@@ -118,6 +118,23 @@ describe('computeFinalWeekStakes', () => {
     expect([...live.values()].filter((team) => team.bye.stake === 'clinched')).toHaveLength(2);
   });
 
+  it('Review: 14 Teams, alle Rennen offen (7 Paarungen) rechnet unter 1 s, Einstufung bleibt', () => {
+    // Alle gleiche Bilanz, Punkte eng: jedes Rennen offen (Worst Case der Wege-Suche).
+    const big = Array.from({ length: 14 }, (_, index) => ({ rosterId: index + 1, wins: 6, losses: 7, ties: 0, pointsFor: 1500 - index * 3 }));
+    const pairs: Array<[number, number]> = Array.from({ length: 7 }, (_, index) => [index * 2 + 1, index * 2 + 2]);
+    const started = performance.now();
+    const result = computeFinalWeekScenarios(big, pairs, 6);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(result.get(1)?.playoffs.stake).toBeDefined();
+  });
+
+  it('Review: exakt gleiche Gesamtpunkte zweier beendeter Teams eliminieren nicht beide', () => {
+    // Teams 1 und 2 beide 9 Siege nach Siegen, gleiche Gesamtpunkte; 1 Platz.
+    const base = table([[1, 8, 1500], [2, 8, 1500], [3, 1, 1000], [4, 1, 1000]]);
+    const live = computeFinalWeekScenarios(base, [[1, 3], [2, 4]], 1, new Map([[1, 100], [3, 50], [2, 100], [4, 50]]));
+    expect([live.get(1)?.playoffs.stake, live.get(2)?.playoffs.stake]).not.toEqual(['eliminated', 'eliminated']);
+  });
+
   it('Freilos: sicher, Sieg = Freilos, möglich, keins', () => {
     const byes = computeFinalWeekStakes(
       table([[1, 11, 1500], [2, 8, 1480], [3, 7, 1470], [4, 7, 1460], [5, 6, 1450], [6, 5, 1440], [7, 4, 1430], [8, 2, 1420]]),

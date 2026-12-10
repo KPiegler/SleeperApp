@@ -59,6 +59,19 @@ describe('describeScene', () => {
     expect(scene.best).toBeLessThan(scene.leader.points);
   });
 
+  it('Review: Kicker nennt den Grund des gezeigten Teams; ein „rein“ überschreibt kein „sicher“', () => {
+    const model = createMockShowModel();
+    const base = mockEvent('playoffRace', 'playoff-in-4');
+    const out = { ...base, id: 'lock:7:out', change: 'eliminated', rosterIds: [7], reason: 'Niederlage gegen Team X' } as LiveEventOf<'playoffRace'>;
+    const clinched = { ...base, id: 'lock:5:playoffs', change: 'clinched', goal: 'playoffs', rosterIds: [5], reason: 'Sieg gegen Team Y' } as LiveEventOf<'playoffRace'>;
+    const lateIn = { ...base, id: 'race:5:in', change: 'in', rosterIds: [5] } as LiveEventOf<'playoffRace'>;
+    const scene = describeScene(clinched, { ...context(), model }, [out, clinched, lateIn]);
+    if (scene.kind !== 'playoff') throw new Error(scene.kind);
+    expect(scene.movers.find((mover) => mover.team.rosterId === 5)?.label).toBe('sicher');
+    expect(scene.kicker).toContain(scene.team.rosterId === 5 ? 'Sieg gegen Team Y' : 'Niederlage gegen Team X');
+    expect(scene.kicker.startsWith(scene.team.teamName)).toBe(true);
+  });
+
   it('builds the playoff window around the cut line with the team moving from its old seed', () => {
     const event = mockEvent('playoffRace', 'playoff-in-4');
     const scene = describeScene(event, context());

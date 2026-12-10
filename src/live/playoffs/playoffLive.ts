@@ -85,11 +85,3 @@ export function conditionState(condition: ScenarioCondition, owner: number, week
     }
   }
 }
-
-/** Zustand eines Weges: vorbei, sobald eine Bedingung vorbei ist; erfüllt, wenn alle erfüllt sind. */
-export function pathState(scenario: Scenario, owner: number, week: LiveWeek): LiveConditionState {
-  const states = scenario.conditions.map((condition) => conditionState(condition, owner, week));
-  if (states.includes('failed')) return 'failed';
-  if (states.every((entry) => entry === 'met')) return 'met';
-  return states.every((entry) => entry === 'met' || entry === 'onCourse') ? 'onCourse' : 'shaky';
-}

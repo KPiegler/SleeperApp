@@ -56,12 +56,15 @@ export function buildPlayoffNeeds(outlook: PlayoffOutlook, order: number[]): Pla
   return { teams, sure, out };
 }
 
-/** Pause vor Monday Night: kein Spiel läuft, und das nächste beginnt erst in ≥ 4 Stunden. */
-const LONG_BREAK_MS = 4 * 60 * 60 * 1000;
+const usWeekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short' });
 
-export function isLongBreakBeforeNextGame(games: ShowGame[], now: number): boolean {
-  if (games.some((game) => game.state === 'in')) return false;
-  const upcoming = games.filter((game) => game.state === 'pre' && game.kickoff != null).map((game) => game.kickoff!);
-  if (upcoming.length === 0 || !games.some((game) => game.state === 'post')) return false;
-  return Math.min(...upcoming) - now >= LONG_BREAK_MS;
+/**
+ * Pause vor Monday Night: kein Spiel läuft, eines ist vorbei, und das nächste ist das Montagsspiel (US-Wochentag;
+ * in Wien liegen SNF/MNF auf Montag/Dienstag früh). Nicht nach Thursday Night, nicht Sonntagfrüh (Review 2026-12-10).
+ */
+export function isBreakBeforeMondayNight(games: ShowGame[], now: number): boolean {
+  if (games.some((game) => game.state === 'in') || !games.some((game) => game.state === 'post')) return false;
+  const upcoming = games.filter((game) => game.state === 'pre' && game.kickoff != null && game.kickoff > now).map((game) => game.kickoff!);
+  if (upcoming.length === 0) return false;
+  return usWeekday.format(Math.min(...upcoming)) === 'Mon';
 }

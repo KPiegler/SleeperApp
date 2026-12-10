@@ -4,7 +4,7 @@ import { computeStreaks, type TeamStreak } from '../../../lib/streaks';
 import { formatPercent, formatProjection } from '../format';
 import type { ShowMatchup, ShowModel, ShowSide } from '../model';
 import { duelsBetween, type DuelGame, type LeagueHistory } from './leagueHistory';
-import { computeFinalWeekStakes, playoffByeCount, type TeamStakes } from '../../playoffs/playoffStakes';
+import { computeFinalWeekStakes, pairingsOf, playoffByeCount, type TeamStakes } from '../../playoffs/playoffStakes';
 
 export type OpponentMoodKind =
   | 'decider'
@@ -114,8 +114,7 @@ interface SeasonContext {
 
 function finalWeekStakes(model: ShowModel): Map<number, TeamStakes> | null {
   if (!model.finalRegularWeek || model.baseStandings.length === 0) return null;
-  const pairings = model.matchups.flatMap((matchup): Array<[number, number]> => (matchup.sides[1] ? [[matchup.sides[0].rosterId, matchup.sides[1].rosterId]] : []));
-  return computeFinalWeekStakes(model.baseStandings, pairings, model.playoffTeams);
+  return computeFinalWeekStakes(model.baseStandings, pairingsOf(model.matchups), model.playoffTeams);
 }
 
 function seasonContext(model: ShowModel, history: LeagueHistory | null): SeasonContext {

@@ -140,7 +140,14 @@ function playoffScene(members: LiveEventOf<'playoffRace'>[], context: InsertCont
     reorder?.previousOrder ? reorder.previousOrder.map((rosterId, index) => [rosterId, index + 1]) : standings.map((row) => [row.rosterId, row.seed + row.seedDelta]),
   );
   const before = (row: ShowStandingRow) => seedBefore.get(row.rosterId) ?? row.seed;
-  const statusOf = new Map(members.filter((member) => member.change !== 'reorder').map((member) => [member.rosterIds[0], member.change]));
+  // Fest (sicher/vorbei) schlägt Stand-jetzt (rein/raus), egal in welcher Reihenfolge die Ereignisse kamen.
+  const statusOf = new Map<number, LiveEventOf<'playoffRace'>['change']>();
+  for (const member of members) {
+    if (member.change === 'reorder') continue;
+    const current = statusOf.get(member.rosterIds[0]);
+    if (current === 'clinched' || current === 'eliminated') continue;
+    statusOf.set(member.rosterIds[0], member.change);
+  }
 
   const moved = standings.filter((row) => before(row) !== row.seed || statusOf.has(row.rosterId));
   const crossed = (row: ShowStandingRow) => (before(row) <= cut) !== (row.seed <= cut);
@@ -185,7 +192,7 @@ function playoffScene(members: LiveEventOf<'playoffRace'>[], context: InsertCont
             : 'Tabelle in Bewegung';
   const hero = movers[0]?.team ?? teamOfRow(standings[0], context);
   // Am letzten Spieltag steht in der Kicker-Zeile, welches Ergebnis es entschieden hat (sketch-v23 Grund-Streifen).
-  const reason = members.find((member) => member.reason)?.reason;
+  const reason = members.find((member) => member.rosterIds[0] === hero.rosterId && member.reason)?.reason;
   const kicker = reason
     ? `${hero.teamName} · ${reason}`
     : movers.length === 1

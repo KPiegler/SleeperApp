@@ -5,8 +5,7 @@ import { ShowIcon } from './icons';
 import { IDENTITY_EASE, IDENTITY_TRANSITION, layoutIds } from './identity';
 import { TeamAvatar } from './media';
 import type { ShowStandingRow } from './model';
-import type { PlayoffOutlook } from './opponents/playoffOutlook';
-import { playoffByeCount, type PlayoffStake } from '../playoffs/playoffStakes';
+import { playoffByeCount, type PlayoffStake, type TeamScenarios } from '../playoffs/playoffStakes';
 import { useDeltaTracker } from './pointsDelta';
 
 function record(row: ShowStandingRow): string {
@@ -107,12 +106,13 @@ export function PlayoffPanel({
   standings,
   playoffTeams,
   sharedLayout,
-  outlook,
+  scenarios,
 }: {
   standings: ShowStandingRow[];
   playoffTeams: number;
   sharedLayout: boolean;
-  outlook: PlayoffOutlook | null;
+  /** Letzter Spieltag: Wege je Team (Status-Spalte); sonst null. */
+  scenarios: ReadonlyMap<number, TeamScenarios> | null;
 }) {
   const rows = standings.slice().sort((left, right) => left.seed - right.seed);
   const byes = playoffByeCount(playoffTeams);
@@ -120,7 +120,7 @@ export function PlayoffPanel({
   const seedDeltas = useDeltaTracker(useMemo(() => standings.map((row) => ({ key: String(row.rosterId), value: -row.seed })), [standings]));
   return (
     // Wächst/schrumpft in der Konferenz mit der Spalte (sketch-v16): Fläche morpht, Inhalt gleitet unverzerrt.
-    <motion.section layout transition={IDENTITY_TRANSITION} className={`ls-panel ls-playoff ${outlook ? 'has-status' : ''}`}>
+    <motion.section layout transition={IDENTITY_TRANSITION} className="ls-panel ls-playoff">
       <motion.h2 layout="position" transition={IDENTITY_TRANSITION}>
         Playoff-Rennen
       </motion.h2>
@@ -129,7 +129,7 @@ export function PlayoffPanel({
       </motion.p>
       <motion.ol layout="position" transition={IDENTITY_TRANSITION} className="ls-seeds">
         {rows.map((row, index) => {
-          const stake = outlook?.scenarios.get(row.rosterId)?.playoffs.stake;
+          const stake = scenarios?.get(row.rosterId)?.playoffs.stake;
           return (
             <Fragment key={row.rosterId}>
               {byes > 0 && index === byes && <CutLine label="Freilos" kind="bye" />}

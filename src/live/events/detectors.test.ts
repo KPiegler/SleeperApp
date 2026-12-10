@@ -236,6 +236,32 @@ describe('final week locks (exact clinch / elimination)', () => {
     expect(locks(detectSnapshotEvents(done, week(2, { 3: 120.5, 9: 101.2 }, [3, 9]), ctx, state))).toEqual([]);
   });
 
+  it('Review: erster Snapshot mitten am Tag (Reload) zeigt keine alten Locks, nur neue danach', () => {
+    const state = createEngineState();
+    const done = week(1, { 3: 120.5, 9: 101.2 }, [3, 9]);
+    expect(locks(detectSnapshotEvents(null, done, ctx, state))).toEqual([]);
+    const more = week(2, { 3: 120.5, 9: 101.2, 5: 80, 10: 110 }, [3, 9, 5, 10]);
+    const later = locks(detectSnapshotEvents(done, more, ctx, state));
+    expect(later.map(([rosterId]) => rosterId)).not.toContain(3);
+  });
+
+  it('Review: nach einem Lock kein zusätzliches „rein/raus“ für dasselbe Team', () => {
+    const state = createEngineState();
+    // Greifer liegt zuerst hinten (Stand jetzt raus), gewinnt dann: Lock „sicher“, später kein extra „rein“.
+    const running = week(0, { 3: 70, 9: 80 }, []);
+    detectSnapshotEvents(null, running, ctx, state);
+    detectSnapshotEvents(running, week(1, { 3: 120.5, 9: 101.2 }, [3, 9]), ctx, state);
+    const hours = (value: number) => value * 3_600_000;
+    let prev = week(1, { 3: 120.5, 9: 101.2 }, [3, 9]);
+    const race: unknown[] = [];
+    for (const at of [hours(1), hours(2)]) {
+      const next = week(at, { 3: 120.5, 9: 101.2 }, [3, 9]);
+      race.push(...detectSnapshotEvents(prev, next, ctx, state).filter((event) => event.type === 'playoffRace' && (event.change === 'in' || event.change === 'out') && [3, 4, 5].includes(event.rosterIds[0])));
+      prev = next;
+    }
+    expect(race).toEqual([]);
+  });
+
   it('schon vor dem Spieltag sicher (Falken) oder raus (31er): kein neuer Moment', () => {
     const state = createEngineState();
     const done = week(1, { 1: 130, 8: 90 }, [1, 8]);

@@ -12,7 +12,7 @@ import { useLeagueHistory } from '../live/show/opponents/useLeagueHistory';
 import { getParam, isEnabled, useFeatureSettings } from '../live/settings/store';
 import type { FeatureId } from '../live/settings/registry';
 import { LiveShow } from '../live/show/LiveShow';
-import { isLongBreakBeforeNextGame } from '../live/show/opponents/playoffNeeds';
+import { isBreakBeforeMondayNight } from '../live/show/opponents/playoffNeeds';
 import { playoffOutlook } from '../live/show/opponents/playoffOutlook';
 import { ShortcutHelp } from '../live/show/ShortcutHelp';
 import { actionForKey, introActionForKey, SHORTCUTS } from '../live/director/shortcuts';
@@ -70,16 +70,18 @@ export function LiveShowPage() {
     setPhase('recap');
   }, [model?.dayFinished, phase, activeInsert]);
 
-  // Lange Pause vor Monday Night: einmal automatisch „Was jetzt noch passieren muss“ (W zeigt es jederzeit).
-  const needsShownRef = useRef(false);
-  const longBreak = model ? isLongBreakBeforeNextGame(model.games, model.status.now) : false;
+  // Pause vor Monday Night: einmal je Woche automatisch „Was jetzt noch passieren muss“ (W zeigt es jederzeit).
+  // Gemerkt in der Sitzung, damit ein Reload es nicht erneut aufmacht.
+  const beforeMnf = model ? isBreakBeforeMondayNight(model.games, model.status.now) : false;
   useEffect(() => {
-    if (!model || !longBreak || needsShownRef.current || phase !== 'live' || activeInsert) return;
+    if (!model || !beforeMnf || phase !== 'live' || activeInsert) return;
+    const shownKey = `playoffNeedsShown:${model.season}-${model.week}`;
+    if (sessionStorage.getItem(shownKey)) return;
     const outlook = playoffOutlook(model);
     if (!outlook || ![...outlook.scenarios.values()].some((team) => team.playoffs.stake === 'winAndIn' || team.playoffs.stake === 'needsHelp')) return;
-    needsShownRef.current = true;
+    sessionStorage.setItem(shownKey, '1');
     setNeedsOpen(true);
-  }, [model, longBreak, phase, activeInsert]);
+  }, [model, beforeMnf, phase, activeInsert]);
 
   const start = () => {
     unlockTouchdownSound();
@@ -129,7 +131,8 @@ export function LiveShowPage() {
           setHelpOpen((value) => !value);
           break;
         case 'playoffNeeds':
-          setNeedsOpen((value) => !value);
+          // Im Intro nicht vormerken: die Szene käme sonst unerwartet, sobald die Show live geht.
+          if (!introShowing) setNeedsOpen((value) => !value);
           break;
         case 'close':
           setNeedsOpen(false);

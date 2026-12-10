@@ -3,14 +3,15 @@ import { fantasyAccent } from './format';
 import { TeamAvatar } from './media';
 import type { ShowMatchup, ShowStandingRow } from './model';
 import { rootingInterests } from '../playoffs/playoffLive';
-import type { PlayoffOutlook } from './opponents/playoffOutlook';
+import type { TeamScenarios } from '../playoffs/playoffStakes';
 
 interface PlayoffContextValue {
-  outlook: PlayoffOutlook | null;
+  /** Wege am letzten Spieltag (stabile Referenz bis ein Matchup endet); null = kein letzter Spieltag. */
+  scenarios: ReadonlyMap<number, TeamScenarios> | null;
   standings: ShowStandingRow[];
 }
 
-const PlayoffContext = createContext<PlayoffContextValue>({ outlook: null, standings: [] });
+const PlayoffContext = createContext<PlayoffContextValue>({ scenarios: null, standings: [] });
 
 export const PlayoffOutlookProvider = PlayoffContext.Provider;
 
@@ -18,16 +19,16 @@ type Fan = Pick<ShowStandingRow, 'rosterId' | 'teamName' | 'avatarUrl'>;
 
 /** Wer drückt welcher Seite die Daumen (letzter Spieltag, aus den Playoff-Wegen); null = nichts zu zeigen. */
 function useRooting(matchup: ShowMatchup): [Fan[], Fan[]] | null {
-  const { outlook, standings } = useContext(PlayoffContext);
+  const { scenarios, standings } = useContext(PlayoffContext);
   const [first, second] = matchup.sides;
   return useMemo(() => {
-    if (!outlook || !second || matchup.finished) return null;
-    const sides = rootingInterests(outlook.scenarios, [first.rosterId, second.rosterId]);
+    if (!scenarios || !second || matchup.finished) return null;
+    const sides = rootingInterests(scenarios, [first.rosterId, second.rosterId]);
     if (sides.first.length === 0 && sides.second.length === 0) return null;
     const team = (rosterId: number) => standings.find((row) => row.rosterId === rosterId);
     const fans = (ids: number[]) => ids.map(team).filter((row): row is ShowStandingRow => row != null);
     return [fans(sides.first), fans(sides.second)];
-  }, [outlook, standings, first.rosterId, second, matchup.finished]);
+  }, [scenarios, standings, first.rosterId, second, matchup.finished]);
 }
 
 function Heart() {

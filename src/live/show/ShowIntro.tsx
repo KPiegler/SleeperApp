@@ -239,14 +239,15 @@ export function ShowIntro({
   // Historie kann noch während des Intros eintreffen: Karten neu bauen, die Anzahl der Duelle bleibt.
   const cards = useMemo(() => (opponents ? buildOpponentCards(model, leagueHistory) : []), [opponents, model, leagueHistory]);
   // Letzter Hauptrunden-Spieltag: „Was auf dem Spiel steht“ zwischen Liste und Duellen (Stand vor dem Spieltag).
+  // Nur Tabelle und Paarungen zählen, nicht jeder Live-Tick.
+  const pairingsKey = JSON.stringify(finalWeekPairings(model));
+  const { finalRegularWeek, baseStandings, playoffTeams } = model;
   const stakes = useMemo(
     () =>
-      opponents && model.finalRegularWeek && model.baseStandings.length > 0
-        ? buildStakesIntro(model.baseStandings, finalWeekPairings(model), model.playoffTeams, playoffByeCount(model.playoffTeams))
+      opponents && finalRegularWeek && baseStandings.length > 0
+        ? buildStakesIntro(baseStandings, JSON.parse(pairingsKey) as Array<[number, number]>, playoffTeams, playoffByeCount(playoffTeams))
         : null,
-    // Nur Tabelle und Paarungen zählen, nicht jeder Live-Tick.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [opponents, model.finalRegularWeek, model.baseStandings, model.playoffTeams, model.matchups.length],
+    [opponents, finalRegularWeek, baseStandings, playoffTeams, pairingsKey],
   );
   const stakeSteps = stakes ? 1 + stakes.races.length : 0;
   const presenter = cards.length > 0 || stakeSteps > 0;

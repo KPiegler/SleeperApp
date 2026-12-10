@@ -146,8 +146,9 @@ export function LiveShow({
   // Rechte Spalte nur im Spotlight; in der Konferenz ist das Playoff-Rennen das sechste Widget.
   const sidePanel = spotlightOn && (playoffRaceEnabled || timelineEnabled);
   const outlook = useMemo(() => playoffOutlook(model), [model]);
+  const scenarios = outlook?.scenarios ?? null;
   const playoffPanel = playoffRaceEnabled && (
-    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} outlook={outlook} />
+    <PlayoffPanel standings={model.standings} playoffTeams={model.playoffTeams} sharedLayout={sharedLayout} scenarios={scenarios} />
   );
   const shownInSpotlight = spotlightOn && insertHeadline?.matchupId === focused.matchupId ? focused : undefined;
 
@@ -163,12 +164,12 @@ export function LiveShow({
   );
 
   const pointsDeltas = usePointsDeltaTracker(model.matchups);
-  const playoffContext = useMemo(() => ({ outlook, standings: model.standings }), [outlook, model.standings]);
+  const playoffContext = useMemo(() => ({ scenarios, standings: model.standings }), [scenarios, model.standings]);
   const playoffNeeds = useMemo(() => {
-    if (!outlook) return null;
+    if (!outlook || !playoffNeedsOpen) return null;
     // Reihenfolge der Ausgangslage: Tabelle vor dem Spieltag (ohne Live-Ergebnisse).
     return buildPlayoffNeeds(outlook, computeLiveStandings(model.baseStandings, null).map((row) => row.rosterId));
-  }, [outlook, model.baseStandings]);
+  }, [outlook, playoffNeedsOpen, model.baseStandings]);
   const teamOf = useCallback((rosterId: number) => model.standings.find((row) => row.rosterId === rosterId), [model.standings]);
 
   const identity: IdentityState = {

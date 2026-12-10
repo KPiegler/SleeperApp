@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeFinalWeekScenarios } from './playoffStakes';
-import { conditionState, liveWeekFrom, pathState, rootingInterests } from './playoffLive';
+import { conditionState, liveWeekFrom, rootingInterests } from './playoffLive';
 import { week14, week14Pairings } from './week14.fixture';
 
 const scenarios = computeFinalWeekScenarios(week14, week14Pairings, 6);
@@ -23,14 +23,14 @@ describe('Live-Zustand der Wege', () => {
   const pairs = week14Pairings;
   it('auf Kurs, wackelt, erfüllt, vorbei', () => {
     const live = liveWeekFrom(week14, pairs, new Map([[3, 96.4], [9, 88.1], [5, 70], [10, 80]]), new Set());
-    const greifer = scenarios.get(3)!.playoffs.scenarios[0];
-    expect(pathState(greifer, 3, live)).toBe('onCourse');
-    const mariaWin = scenarios.get(9)!.playoffs.scenarios[0];
-    expect(pathState(mariaWin, 9, live)).toBe('shaky');
+    const [greiferWin] = scenarios.get(3)!.playoffs.scenarios[0].conditions;
+    expect(conditionState(greiferWin, 3, live)).toBe('onCourse');
+    const [mariaWin] = scenarios.get(9)!.playoffs.scenarios[0].conditions;
+    expect(conditionState(mariaWin, 9, live)).toBe('shaky');
 
     const done = liveWeekFrom(week14, pairs, new Map([[3, 96.4], [9, 88.1], [5, 70], [10, 80]]), new Set([3, 9]));
-    expect(pathState(greifer, 3, done)).toBe('met');
-    expect(pathState(mariaWin, 9, done)).toBe('failed');
+    expect(conditionState(greiferWin, 3, done)).toBe('met');
+    expect(conditionState(mariaWin, 9, done)).toBe('failed');
   });
 
   it('Punkte-Bedingung vergleicht Gesamtpunkte inklusive Woche', () => {
