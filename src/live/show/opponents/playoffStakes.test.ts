@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BaseStanding } from '../../events/standings';
 import { computeFinalWeekScenarios, computeFinalWeekStakes, playoffByeCount } from './playoffStakes';
+import { week14, week14Pairings } from './week14.fixture';
 
 /** [rosterId, wins, pointsFor]; Niederlagen spielen für die Tabelle keine Rolle. */
 function table(rows: Array<[number, number, number]>): BaseStanding[] {
@@ -53,21 +54,6 @@ describe('computeFinalWeekStakes', () => {
     expect(duel.get(2)?.playoffs).toBe('winAndIn');
   });
 
-  // Sleeper-Stand vor Woche 14 (2026), Liga 1381214374626099200: 10 Teams, 6 in die Playoffs, 2 Freilose.
-  const week14: BaseStanding[] = [
-    { rosterId: 1, wins: 11, losses: 2, ties: 0, pointsFor: 1639.46 }, // Falken
-    { rosterId: 2, wins: 8, losses: 5, ties: 0, pointsFor: 1578.44 }, // Otters
-    { rosterId: 3, wins: 5, losses: 7, ties: 1, pointsFor: 1612.04 }, // Greifer
-    { rosterId: 4, wins: 5, losses: 8, ties: 0, pointsFor: 1320.88 }, // Raumkommando
-    { rosterId: 5, wins: 5, losses: 8, ties: 0, pointsFor: 1267.88 }, // Halunken
-    { rosterId: 6, wins: 7, losses: 6, ties: 0, pointsFor: 1530.32 }, // Eselspinguine
-    { rosterId: 7, wins: 7, losses: 6, ties: 0, pointsFor: 1592.66 }, // Hedgehogs
-    { rosterId: 8, wins: 4, losses: 9, ties: 0, pointsFor: 1531.78 }, // 31er
-    { rosterId: 9, wins: 6, losses: 6, ties: 1, pointsFor: 1579.88 }, // maria hilf
-    { rosterId: 10, wins: 6, losses: 7, ties: 0, pointsFor: 1559.64 }, // Ottakring
-  ];
-  const week14Pairings: Array<[number, number]> = [[1, 8], [2, 4], [3, 9], [5, 10], [6, 7]];
-
   it('echte Woche 14 (2026): Greifer-Sieg schlägt maria hilf im direkten Duell, Punkte-Tiebreak entschieden', () => {
     // Sleeper: Greifer „Clinches playoffs with: Win".
     const real = computeFinalWeekStakes(week14, week14Pairings, 6);
@@ -103,6 +89,33 @@ describe('computeFinalWeekStakes', () => {
     ]);
     expect(scenarios.get(8)?.playoffs).toEqual({ stake: 'eliminated', scenarios: [] });
     expect(scenarios.get(1)?.bye).toEqual({ stake: 'clinched', scenarios: [] });
+  });
+
+  it('beendetes Matchup: Greifer schlägt maria hilf → Greifer sicher drin, Halunken und Raumkommando raus', () => {
+    const finals = new Map([[3, 120.5], [9, 101.2]]);
+    const live = computeFinalWeekScenarios(week14, week14Pairings, 6, finals);
+    expect(live.get(3)?.playoffs).toEqual({ stake: 'clinched', scenarios: [] });
+    expect(live.get(9)?.playoffs.stake).toBe('needsHelp');
+    expect(live.get(9)?.playoffs.scenarios.map((scenario) => scenario.conditions)).toEqual([[{ kind: 'loss', rosterId: 10 }]]);
+    expect(live.get(10)?.playoffs.stake).toBe('winAndIn');
+    expect(live.get(5)?.playoffs.stake).toBe('eliminated');
+    expect(live.get(4)?.playoffs.stake).toBe('eliminated');
+  });
+
+  it('beendetes Matchup verloren: kein „Sieg = drin" mehr, Greifer mit 5-8-1 raus', () => {
+    // maria hilf gewinnt: 7-6-1 sicher; Greifer 5-8-1 liegt hinter Ottakring oder Halunken (einer gewinnt) → raus.
+    const live = computeFinalWeekScenarios(week14, week14Pairings, 6, new Map([[3, 90], [9, 110]]));
+    expect(live.get(9)?.playoffs.stake).toBe('clinched');
+    expect(live.get(3)?.playoffs.stake).toBe('eliminated');
+  });
+
+  it('alle Matchups beendet: jedes Team ist sicher oder raus', () => {
+    const finals = new Map([[1, 130], [8, 90], [2, 120], [4, 100], [3, 110], [9, 105], [5, 95], [10, 115], [6, 100], [7, 125]]);
+    const live = computeFinalWeekScenarios(week14, week14Pairings, 6, finals);
+    const stakes = [...live.values()].map((team) => team.playoffs.stake);
+    expect(stakes.every((stake) => stake === 'clinched' || stake === 'eliminated')).toBe(true);
+    expect(stakes.filter((stake) => stake === 'clinched')).toHaveLength(6);
+    expect([...live.values()].filter((team) => team.bye.stake === 'clinched')).toHaveLength(2);
   });
 
   it('Freilos: sicher, Sieg = Freilos, möglich, keins', () => {
