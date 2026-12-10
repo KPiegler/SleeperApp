@@ -33,4 +33,13 @@ describe('Intro-Navigation (Präsentation)', () => {
     expect(previousIntroStep({ kind: 'list' }, two)).toEqual({ kind: 'list' });
     expect(previousIntroStep({ kind: 'opening' }, two)).toEqual({ kind: 'opening' });
   });
+
+  it('letzter Spieltag: Liste → Playoff-Szene (n Schritte) → Duelle, zurück genauso', () => {
+    expect(nextIntroStep({ kind: 'list' }, two, 3)).toEqual({ kind: 'stakes', index: 0 });
+    expect(nextIntroStep({ kind: 'stakes', index: 1 }, two, 3)).toEqual({ kind: 'stakes', index: 2 });
+    expect(nextIntroStep({ kind: 'stakes', index: 2 }, two, 3)).toEqual(duel(0, 'face'));
+    expect(nextIntroStep({ kind: 'stakes', index: 0 }, [], 1)).toEqual({ kind: 'done' });
+    expect(previousIntroStep(duel(0, 'face'), two, 3)).toEqual({ kind: 'stakes', index: 2 });
+    expect(previousIntroStep({ kind: 'stakes', index: 0 }, two, 3)).toEqual({ kind: 'list' });
+  });
 });

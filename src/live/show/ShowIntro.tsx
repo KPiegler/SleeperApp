@@ -9,6 +9,10 @@ import type { OwnerMedia, ShowMatchup, ShowModel } from './model';
 import { buildOpponentCards } from './opponents/opponentCard';
 import type { LeagueHistory } from './opponents/leagueHistory';
 import { OpponentView } from './opponents/OpponentView';
+import { StakesScene } from './opponents/StakesScene';
+import { buildStakesIntro } from './opponents/stakesIntro';
+import { finalWeekPairings } from './opponents/playoffOutlook';
+import { playoffByeCount } from '../playoffs/playoffStakes';
 
 type IntroStage = 'league' | 'week' | 'matchups';
 const STAGE_ORDER: IntroStage[] = ['league', 'week', 'matchups'];
@@ -195,7 +199,7 @@ function IntroHint({ step }: { step: IntroStep }) {
     return () => window.clearTimeout(timer);
   }, []);
   if (!visible) return null;
-  const text = step.kind === 'duel' ? '→ oder Klick: weiter · ← zurück · Esc: Intro überspringen' : '→ oder Klick: Duelle starten · Esc: Intro überspringen';
+  const text = step.kind !== 'list' ? '→ oder Klick: weiter · ← zurück · Esc: Intro überspringen' : '→ oder Klick: weiter · Esc: Intro überspringen';
   return (
     <motion.span className="ls-intro-hint" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4 }}>
       {text}
@@ -203,7 +207,7 @@ function IntroHint({ step }: { step: IntroStep }) {
   );
 }
 
-const stepKey = (step: IntroStep) => (step.kind === 'duel' ? `duel-${step.index}-${step.phase}` : step.kind);
+const stepKey = (step: IntroStep) => (step.kind === 'duel' ? `duel-${step.index}-${step.phase}` : step.kind === 'stakes' ? `stakes-${step.index}` : step.kind);
 
 /**
  * TV-Opener: Liga-Wappen und Name, "WEEK n" als Kinetik-Schrift, dann slammen alle Matchups als
@@ -234,7 +238,18 @@ export function ShowIntro({
   const [listCovered, setListCovered] = useState(false);
   // Historie kann noch während des Intros eintreffen: Karten neu bauen, die Anzahl der Duelle bleibt.
   const cards = useMemo(() => (opponents ? buildOpponentCards(model, leagueHistory) : []), [opponents, model, leagueHistory]);
-  const presenter = cards.length > 0;
+  // Letzter Hauptrunden-Spieltag: „Was auf dem Spiel steht“ zwischen Liste und Duellen (Stand vor dem Spieltag).
+  const stakes = useMemo(
+    () =>
+      opponents && model.finalRegularWeek && model.baseStandings.length > 0
+        ? buildStakesIntro(model.baseStandings, finalWeekPairings(model), model.playoffTeams, playoffByeCount(model.playoffTeams))
+        : null,
+    // Nur Tabelle und Paarungen zählen, nicht jeder Live-Tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [opponents, model.finalRegularWeek, model.baseStandings, model.playoffTeams, model.matchups.length],
+  );
+  const stakeSteps = stakes ? 1 + stakes.races.length : 0;
+  const presenter = cards.length > 0 || stakeSteps > 0;
   const duelPhases = useMemo<DuelPhases>(() => cards.map((card) => (card.facts.length > 0 ? ['face', 'tape', 'facts'] : ['face', 'tape'])), [cards]);
   // Während der Exit-Animation ist das Intro noch gemountet: Klick, Taste und Timer dürfen nur einmal melden.
   const finishedRef = useRef(false);
@@ -271,8 +286,8 @@ export function ShowIntro({
     },
     [advanceStage, finish],
   );
-  const next = useCallback(() => go(nextIntroStep(step, duelPhases)), [go, step, duelPhases]);
-  const previous = useCallback(() => go(previousIntroStep(step, duelPhases)), [go, step, duelPhases]);
+  const next = useCallback(() => go(nextIntroStep(step, duelPhases, stakeSteps)), [go, step, duelPhases, stakeSteps]);
+  const previous = useCallback(() => go(previousIntroStep(step, duelPhases, stakeSteps)), [go, step, duelPhases, stakeSteps]);
 
   // Liste unter den ersten Türen ausblenden, sobald sie gedeckt ist; zurück auf die Liste zeigt sie wieder.
   const inDuel = step.kind === 'duel';
@@ -304,6 +319,7 @@ export function ShowIntro({
   }, [finish, next, previous, presenter, keyboard]);
 
   const card = step.kind === 'duel' ? cards[step.index] : undefined;
+  const teamOf = useCallback((rosterId: number) => model.standings.find((row) => row.rosterId === rosterId), [model.standings]);
   const opponentMatchup = card ? model.matchups.find((matchup) => matchup.matchupId === card.matchupId) : undefined;
 
   return (
@@ -332,7 +348,12 @@ export function ShowIntro({
         {stage === 'league' && <LeagueStage key="league" model={model} reduce={reduce} />}
         {stage === 'week' && <WeekStage key="week" model={model} reduce={reduce} />}
         {/* Bleibt unter den ersten Stinger-Türen stehen, bis sie decken. */}
-        {stage === 'matchups' && !(inDuel && listCovered) && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
+        {stage === 'matchups' && step.kind !== 'stakes' && !(inDuel && listCovered) && <MatchupsStage key="matchups" model={model} reduce={reduce} />}
+      </AnimatePresence>
+      <AnimatePresence>
+        {step.kind === 'stakes' && stakes && (
+          <StakesScene key="stakes" intro={stakes} step={step.index} week={model.week} team={teamOf} reduce={reduce} />
+        )}
       </AnimatePresence>
       <div className="ls-ov-layer">
         <AnimatePresence>

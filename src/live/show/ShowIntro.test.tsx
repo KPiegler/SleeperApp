@@ -31,6 +31,15 @@ describe('ShowIntro mit Duellen', () => {
     await act(async () => void fireEvent.keyDown(window, { key }));
   };
   const moodTitle = () => document.querySelector('.ls-ov-mood-word')?.getAttribute('aria-label') ?? null;
+  /** Von der Matchup-Liste zum ersten Duell; am letzten Spieltag (Mock) liegt die Playoff-Szene dazwischen. */
+  const toFirstDuel = async () => {
+    await press('ArrowRight');
+    await wait(1);
+    for (let step = 0; step < 6 && document.querySelector('.ls-st'); step += 1) {
+      await press('ArrowRight');
+      await wait(1);
+    }
+  };
 
   it('bleibt auf jedem Schritt stehen, bis weitergeblättert wird', async () => {
     const onDone = vi.fn();
@@ -38,8 +47,7 @@ describe('ShowIntro mit Duellen', () => {
     await wait(60);
     expect(screen.getByText(/Die Matchups/)).toBeTruthy();
     expect(document.querySelector('.ls-ov')).toBeNull();
-    await press('ArrowRight');
-    await wait(1);
+    await toFirstDuel();
     expect(moodTitle()).not.toBeNull();
     await wait(60);
     expect(document.querySelector('.ls-ov-tape')).toBeNull();
@@ -49,8 +57,7 @@ describe('ShowIntro mit Duellen', () => {
   it('Pfeile und Klick blättern durch Face-off, Direktvergleich und Fun Facts; zurück geht auch', async () => {
     render(<ShowIntro model={createMockShowModel()} onDone={() => {}} opponents leagueHistory={createMockLeagueHistory()} />);
     await wait(7);
-    await press('ArrowRight');
-    await wait(1);
+    await toFirstDuel();
     await press('ArrowRight');
     await wait(1);
     expect(document.querySelector('.ls-ov-tape')).not.toBeNull();
@@ -66,8 +73,7 @@ describe('ShowIntro mit Duellen', () => {
     // Ohne Historie hat Matchup 1 (Julian vs Lisa) keinen Fakt; Matchup 2 folgt sofort.
     render(<ShowIntro model={createMockShowModel()} onDone={() => {}} opponents />);
     await wait(7);
-    await press('ArrowRight');
-    await wait(1);
+    await toFirstDuel();
     await press('ArrowRight');
     await wait(1);
     await press('ArrowRight');
@@ -105,14 +111,37 @@ describe('ShowIntro mit Duellen', () => {
   it('Hinweis zum Weiterblättern erscheint erst nach ein paar Sekunden je Schritt', async () => {
     render(<ShowIntro model={createMockShowModel()} onDone={() => {}} opponents />);
     await wait(7);
-    await press('ArrowRight');
-    await wait(1);
+    await toFirstDuel();
     expect(screen.queryByText(/weiter/)).toBeNull();
     await wait(4);
     expect(screen.getByText(/weiter/)).toBeTruthy();
     await press('ArrowRight');
     await wait(1);
     expect(screen.queryByText(/weiter/)).toBeNull();
+  });
+
+  it('letzter Spieltag: nach der Liste „Was auf dem Spiel steht“, dann je Rennen ein Schritt, dann die Duelle', async () => {
+    render(<ShowIntro model={createMockShowModel()} onDone={() => {}} opponents />);
+    await wait(7);
+    await press('ArrowRight');
+    await wait(1);
+    expect(screen.getByText('Was auf dem Spiel steht')).toBeTruthy();
+    expect(document.querySelector('.ls-st-cut.is-playoffs')).not.toBeNull();
+    await press('ArrowRight');
+    await wait(1);
+    expect(document.querySelector('.ls-st.is-zoom .ls-st-card')).not.toBeNull();
+    await press('ArrowLeft');
+    await wait(1);
+    expect(screen.getByText('Was auf dem Spiel steht')).toBeTruthy();
+    expect(document.querySelector('.ls-st-card')).toBeNull();
+  });
+
+  it('ohne Duelle-Einstellung keine Playoff-Szene (Intro läuft auf Zeit)', async () => {
+    const onDone = vi.fn();
+    render(<ShowIntro model={createMockShowModel()} onDone={onDone} />);
+    await wait(12);
+    expect(document.querySelector('.ls-st')).toBeNull();
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('Tasten aus, solange ein Overlay offen ist (Esc schließt dann nur das Overlay)', async () => {
