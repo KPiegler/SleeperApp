@@ -296,6 +296,7 @@ function buildGames(): ShowGame[] {
       home: { abbr: home, score: homeScore },
       state,
       label,
+      kickoff: null,
       possession,
       redZone,
       downDistance: redZone && possession ? RED_ZONE[possession] : null,
@@ -563,7 +564,7 @@ function buildMockEvents(): LiveEvent[] {
     {
       id: 'clinch-5', type: 'playoffRace', priority: 85, style: 'takeover', occurredAt: minutesAgo(4),
       matchupId: 3, rosterIds: [5], headline: 'PLAYOFFS GESICHERT', detail: 'Hafenkräne Hamburg sind sicher in den Playoffs',
-      change: 'clinched', seed: 1,
+      change: 'clinched', goal: 'playoffs', reason: 'Sieg gegen Rheinland Raiders', seed: 1,
     },
     {
       id: 'record-5', type: 'seasonRecord', priority: 85, style: 'takeover', occurredAt: minutesAgo(5),

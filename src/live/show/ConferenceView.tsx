@@ -1,3 +1,4 @@
+import { WidgetRootingLine } from './RootingLine';
 import { Fragment, useRef, type CSSProperties, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { DirectorCommand, DirectorState } from '../director/types';
@@ -127,6 +128,7 @@ function ConferenceWidget({
       <motion.span layout="position" transition={IDENTITY_TRANSITION} className="ls-widget-why">
         {reason && !matchup.finished && <span className="ls-dot" />}
         <span className="ls-ellipsis">{cardReason(matchup, reason)}</span>
+        <WidgetRootingLine matchup={matchup} />
       </motion.span>
       <motion.header layout="position" transition={IDENTITY_TRANSITION} className="ls-widget-head">
         <WidgetOwner side={first} accent={firstAccent} mirrored={false} ids={ids} />

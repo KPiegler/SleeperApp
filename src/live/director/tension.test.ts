@@ -13,6 +13,7 @@ function game(eventId: string, home: string, away: string, partial: Partial<Show
     away: { abbr: away, score: 0 },
     state: 'in',
     label: '',
+    kickoff: null,
     possession: null,
     redZone: false,
     downDistance: null,

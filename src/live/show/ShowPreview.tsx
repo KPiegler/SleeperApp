@@ -195,6 +195,7 @@ export function ShowPreview() {
   /** Platz-Tausche der Tabelle, nacheinander angewendet (z.B. [[5, 7], [4, 5]]). */
   const [seatSwaps, setSeatSwaps] = useState<Array<[number, number]>>([]);
   const [helpOpen, setHelpOpen] = useState(search.has('help'));
+  const [needsOpen, setNeedsOpen] = useState(search.has('needs'));
   const ownerMedia = useMemo(() => (search.get('media') === 'placeholder' ? createPlaceholderOwnerMedia(fantasyAccent) : MOCK_OWNER_MEDIA), [search]);
   const leagueHistory = useMemo(createMockLeagueHistory, []);
   const tvMode = search.get('tv');
@@ -371,6 +372,8 @@ export function ShowPreview() {
           </span>
         }
         onExit={() => window.history.back()}
+        playoffNeedsOpen={needsOpen}
+        onPlayoffNeedsClose={() => setNeedsOpen(false)}
       />
       <ShortcutHelp open={helpOpen} onClose={closeHelp} shortcuts={SHORTCUTS} />
       {previewTv && <TvSyncStatus tv={previewTv} />}
@@ -399,6 +402,7 @@ export function ShowPreview() {
           <button type="button" onClick={() => setPhase('intro')}>Intro</button>
           <button type="button" onClick={() => setPhase('live')}>Live</button>
           <button type="button" onClick={() => setPhase('recap')}>Recap</button>
+          <button type="button" aria-pressed={needsOpen} onClick={() => setNeedsOpen((open) => !open)}>Was noch passieren muss</button>
         </span>
         <span className="lsp-group">
           <em>Regie</em>

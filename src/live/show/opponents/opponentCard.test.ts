@@ -196,15 +196,28 @@ describe('buildOpponentCards', () => {
   it('nur ein früheres Duell: eine Zeile „Hinspiel“, keine Bilanz und kein Schnitt aus einem Spiel', () => {
     const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
     const result = card(model({ seeds: MID_SEEDS }), 1, history(now));
-    expect(result.rows.map((row) => row.label)).toEqual(['Hinspiel', 'Saison', 'Ø pro Woche', 'Serie', 'Siegchance']);
+    expect(result.rows.map((row) => row.label)).toEqual(['Hinspiel', 'Saison', 'Ø pro Woche', 'Form', 'Siegchance']);
     expect(result.rows[0]).toMatchObject({ values: ['130,0', '100,0'], sub: 'Week 1 · 2025', lead: 0 });
   });
 
-  it('höchstens 7 Zeilen (mehr passt nicht über die Bauchbinden): Serie fällt zuerst weg', () => {
+  it('höchstens 7 Zeilen (mehr passt nicht über die Bauchbinden): Ø Punkte im Duell fällt zuerst weg, Form bleibt', () => {
     const seasons = ['2022', '2023', '2024'].map((name) => season(name, [[pair(1, [1, 120], [2, 100])]]));
     const now = season('2025', [[pair(1, [1, 130], [2, 100])]]);
     const rows = card(model({ final: true, seeds: MID_SEEDS }), 1, history(...seasons, now)).rows.map((row) => row.label);
-    expect(rows).toEqual(['Bilanz', 'Ø Punkte im Duell', 'Letztes Duell', 'Saison', 'Playoffs', 'Ø pro Woche', 'Siegchance']);
+    expect(rows).toEqual(['Bilanz', 'Letztes Duell', 'Saison', 'Playoffs', 'Ø pro Woche', 'Form', 'Siegchance']);
+  });
+
+  it('Form statt Serie (Owner 2026-12-11, wie im Fußball): letzte 5 Spiele, älteste links, Vorteil = mehr Siege minus Niederlagen', () => {
+    // Julian (1) gegen 110: S S N S S N S → letzte 5 = N S S N S; Lisa (2) spiegelbildlich.
+    const now = season('2025', [130, 120, 90, 125, 140, 95, 135].map((points) => [pair(1, [1, points], [2, 110])]));
+    const form = card(model({ seeds: MID_SEEDS }), 1, history(now)).rows.find((row) => row.label === 'Form')!;
+    expect(form.sub).toBe('letzte 5');
+    expect(form.form).toEqual([
+      ['L', 'W', 'W', 'L', 'W'],
+      ['W', 'L', 'L', 'W', 'L'],
+    ]);
+    expect(form.values).toEqual(['N-S-S-N-S', 'S-N-N-S-N']);
+    expect(form.lead).toBe(0);
   });
 
   it('zwei Duelle: Bilanz und letztes Duell, der Schnitt erst ab drei Duellen', () => {

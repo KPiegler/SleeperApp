@@ -12,6 +12,8 @@ import { useLeagueHistory } from '../live/show/opponents/useLeagueHistory';
 import { getParam, isEnabled, useFeatureSettings } from '../live/settings/store';
 import type { FeatureId } from '../live/settings/registry';
 import { LiveShow } from '../live/show/LiveShow';
+import { isBreakBeforeMondayNight } from '../live/show/opponents/playoffNeeds';
+import { playoffOutlook } from '../live/show/opponents/playoffOutlook';
 import { ShortcutHelp } from '../live/show/ShortcutHelp';
 import { actionForKey, introActionForKey, SHORTCUTS } from '../live/director/shortcuts';
 import { useDirector } from '../live/director/useDirector';
@@ -44,6 +46,7 @@ export function LiveShowPage() {
   const [phase, setPhase] = useState<ShowPhase>('intro');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [needsOpen, setNeedsOpen] = useState(false);
   const [tvPanelOpen, setTvPanelOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const recapShownRef = useRef(false);
@@ -66,6 +69,19 @@ export function LiveShowPage() {
     recapShownRef.current = true;
     setPhase('recap');
   }, [model?.dayFinished, phase, activeInsert]);
+
+  // Pause vor Monday Night: einmal je Woche automatisch „Was jetzt noch passieren muss“ (W zeigt es jederzeit).
+  // Gemerkt in der Sitzung, damit ein Reload es nicht erneut aufmacht.
+  const beforeMnf = model ? isBreakBeforeMondayNight(model.games, model.status.now) : false;
+  useEffect(() => {
+    if (!model || !beforeMnf || phase !== 'live' || activeInsert) return;
+    const shownKey = `playoffNeedsShown:${model.season}-${model.week}`;
+    if (sessionStorage.getItem(shownKey)) return;
+    const outlook = playoffOutlook(model);
+    if (!outlook || ![...outlook.scenarios.values()].some((team) => team.playoffs.stake === 'winAndIn' || team.playoffs.stake === 'needsHelp')) return;
+    sessionStorage.setItem(shownKey, '1');
+    setNeedsOpen(true);
+  }, [model, beforeMnf, phase, activeInsert]);
 
   const start = () => {
     unlockTouchdownSound();
@@ -114,7 +130,12 @@ export function LiveShowPage() {
         case 'help':
           setHelpOpen((value) => !value);
           break;
+        case 'playoffNeeds':
+          // Im Intro nicht vormerken: die Szene käme sonst unerwartet, sobald die Show live geht.
+          if (!introShowing) setNeedsOpen((value) => !value);
+          break;
         case 'close':
+          setNeedsOpen(false);
           setHelpOpen(false);
           setSettingsOpen(false);
           setTvPanelOpen(false);
@@ -213,6 +234,8 @@ export function LiveShowPage() {
         onIntroDone={() => setPhase('live')}
         onRecapDone={() => setPhase('live')}
         onExit={exit}
+        playoffNeedsOpen={needsOpen}
+        onPlayoffNeedsClose={() => setNeedsOpen(false)}
         director={director}
         onDirectorCommand={command}
         simControls={

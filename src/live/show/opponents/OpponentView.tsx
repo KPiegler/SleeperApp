@@ -5,7 +5,8 @@ import { EASE_BOUNCE, EASE_IN_OUT, EASE_OUT, EASE_SLAM, letterContainer, letterV
 import type { OpponentPhase } from '../introNav';
 import { TeamAvatar } from '../media';
 import type { OwnerMedia, ShowMatchup, ShowSide } from '../model';
-import type { OpponentCard } from './opponentCard';
+import type { GameResult } from '../../../lib/streaks';
+import type { OpponentCard, TapeRow } from './opponentCard';
 
 /** Türen decken bei 0,38 s; das Face-off baut sich ab 0,45 s auf. Weiter geht es nur auf Kommando (introNav). */
 const COVER = 0.38;
@@ -24,6 +25,26 @@ function halfClip(side: SideIndex, top: number, bottom: number): string {
 function splitShift(card: OpponentCard): number {
   if (card.effect !== 'giant' || card.favourite == null) return 0;
   return card.favourite === 0 ? GIANT_SHIFT : -GIANT_SHIFT;
+}
+
+const FORM_LETTER: Record<GameResult, string> = { W: 'S', L: 'N', T: 'U' };
+
+/** Wert einer Direktvergleich-Zeile; die Form-Zeile als Kästchen S/N/U (grün/rot/grau), ältestes links. */
+function TapeValue({ row, side }: { row: TapeRow; side: 0 | 1 }) {
+  const lead = row.lead === (side === 0 ? 1 : 0) ? '' : 'is-lead';
+  const form = row.form?.[side];
+  if (form) {
+    return (
+      <span className={`ls-ov-value ls-ov-form ${side === 1 ? 'is-b' : ''}`} aria-label={`Form ${row.values[side]}`}>
+        {form.map((result, index) => (
+          <i key={index} className={`is-${result}`}>
+            {FORM_LETTER[result]}
+          </i>
+        ))}
+      </span>
+    );
+  }
+  return <span className={`ls-ov-value ${side === 1 ? 'is-b' : ''} ${lead} ${row.text ? 'is-text' : ''}`}>{row.values[side]}</span>;
 }
 
 function Half({ side, team, accent, imageUrl, card, reduce }: { side: SideIndex; team: ShowSide; accent: string; imageUrl: string | null; card: OpponentCard; reduce: boolean }) {
@@ -343,12 +364,12 @@ export function OpponentView({
                   transition={{ delay: 0.5 + rowIndex * 0.16, duration: 0.45, ease: EASE_SLAM }}
                 >
                   <span className="ls-ov-mark is-a" style={{ background: row.lead === 0 ? accents[0] : 'transparent' }} />
-                  <span className={`ls-ov-value ${row.lead === 1 ? '' : 'is-lead'} ${row.text ? 'is-text' : ''}`}>{row.values[0]}</span>
+                  <TapeValue row={row} side={0} />
                   <span className="ls-ov-label">
                     {row.label}
                     {row.sub && <small>{row.sub}</small>}
                   </span>
-                  <span className={`ls-ov-value is-b ${row.lead === 0 ? '' : 'is-lead'} ${row.text ? 'is-text' : ''}`}>{row.values[1]}</span>
+                  <TapeValue row={row} side={1} />
                   <span className="ls-ov-mark is-b" style={{ background: row.lead === 1 ? accents[1] : 'transparent' }} />
                 </motion.div>
               ))}

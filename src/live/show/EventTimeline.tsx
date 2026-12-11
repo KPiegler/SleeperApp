@@ -4,13 +4,16 @@ import { formatClock } from './format';
 import { IDENTITY_TRANSITION } from './identity';
 import { timelineTitle } from './timelineTitle';
 
+/** Kompakt (letzter Spieltag, Owner 2026-12-10): das Playoff-Rennen braucht den Platz, der Verlauf ist dann Nebensache. */
+const COMPACT_ITEMS = 3;
+
 /** Verlauf (sketch-v7 .ev): neue Ereignisse schieben sich oben rein, der Rest rückt per Layout nach unten. */
-export function EventTimeline({ events, maxItems }: { events: LiveEvent[]; maxItems: number }) {
-  const visible = events.slice(0, maxItems);
+export function EventTimeline({ events, maxItems, compact = false }: { events: LiveEvent[]; maxItems: number; compact?: boolean }) {
+  const visible = events.slice(0, compact ? Math.min(maxItems, COMPACT_ITEMS) : maxItems);
   return (
-    <section className="ls-panel ls-timeline">
+    <section className={`ls-panel ls-timeline ${compact ? 'is-compact' : ''}`}>
       <h2>Verlauf</h2>
-      <p className="ls-panel-sub">Spieltag</p>
+      {!compact && <p className="ls-panel-sub">Spieltag</p>}
       <ol className="ls-events">
         <AnimatePresence initial={false}>
           {visible.map((event) => (

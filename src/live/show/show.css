@@ -67,6 +67,9 @@
   --show-live: #f97316;
   --show-up: #4ade80;
   --show-down: #f87171;
+  /* „braucht Hilfe" im Playoff-Rennen (sketch-v27). */
+  --show-help: #fbbf24;
+  --show-kicker: #a5b4fc;
   /* Ausgewähltes Konferenz-Widget: Reihen eine Stufe heller als surface-2. */
   --show-surface-3: #222e46;
   /* Ticker-Karte: eine Stufe dunkler als surface, damit die Kacheln darauf stehen. */
@@ -390,8 +393,8 @@
 
 .ls-spot-content {
   position: relative;
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: calc(var(--u) * 12);
   height: 100%;
   padding: calc(var(--u) * 20) calc(var(--u) * 24);
@@ -522,6 +525,7 @@
 
 .ls-spot-cols {
   display: grid;
+  flex: 1 1 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: calc(var(--u) * 20);
   min-height: 0;
@@ -1307,7 +1311,7 @@
 
 .ls-seed {
   display: grid;
-  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 24) minmax(0, 1fr) auto calc(var(--u) * 32);
+  grid-template-columns: calc(var(--u) * 28) calc(var(--u) * 24) minmax(0, 1fr) auto auto;
   align-items: center;
   gap: calc(var(--u) * 8);
   padding: calc(var(--u) * 4) 0;
@@ -1336,24 +1340,82 @@
   color: var(--show-muted);
 }
 
-.ls-seed-mv {
-  font-size: calc(var(--u) * 15);
-  font-weight: 700;
+.ls-seed-no {
+  position: relative;
   text-align: right;
+}
+
+/* Status am letzten Spieltag (sketch-v27 E): Icon + Wort, Farbe trägt die Bedeutung. */
+.ls-seed-status-slot {
+  display: grid;
+  justify-items: end;
+  min-width: calc(var(--u) * 128);
+}
+
+.ls-seed-status {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  font-size: calc(var(--u) * 15);
+  font-weight: 600;
   white-space: nowrap;
 }
 
-.ls-seed-mv.is-up {
+.ls-seed-status-icon {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  flex: none;
+}
+
+.ls-seed-status.is-clinched {
   color: var(--show-up);
 }
 
-.ls-seed-mv.is-down {
-  color: var(--show-down);
+.ls-seed-status.is-winAndIn {
+  color: var(--show-text);
 }
 
+.ls-seed-status.is-needsHelp {
+  color: var(--show-help);
+}
+
+.ls-seed-status.is-eliminated {
+  color: var(--show-dim);
+}
+
+.ls-seed.is-out .ls-seed-no,
+.ls-seed.is-out .ls-seed-rec {
+  color: var(--show-dim);
+}
+
+/* Freilos- und Playoff-Linie mit Beschriftung in der Mitte. */
 .ls-seed-cut {
-  margin: calc(var(--u) * 4) 0;
-  border-top: 1px dashed rgb(230 235 245 / 0.24);
+  position: relative;
+  height: 2px;
+  margin: calc(var(--u) * 8) 0;
+  border-radius: 1px;
+  background: rgb(230 235 245 / 0.55);
+}
+
+.ls-seed-cut.is-bye {
+  background: rgb(165 180 252 / 0.7);
+}
+
+.ls-seed-cut span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  padding: 0 calc(var(--u) * 8);
+  font-size: calc(var(--u) * 15);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--show-text);
+  background: var(--show-surface);
+  transform: translate(-50%, -50%);
+}
+
+.ls-seed-cut.is-bye span {
+  color: var(--show-kicker);
 }
 
 .ls-timeline {
@@ -1405,6 +1467,17 @@
   color: var(--show-muted);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+/* Kompakter Verlauf (letzter Spieltag): nur die 3 neuesten Einträge, aber vollständig (Titel + was passiert ist;
+   Owner 2026-12-10: einzeilig fehlte genau das „was“). */
+.ls-side.has-compact-timeline {
+  grid-template-rows: auto auto;
+  align-content: start;
+}
+
+.ls-timeline.is-compact h2 {
+  margin-bottom: calc(var(--u) * 8);
 }
 
 /* NFL-Leiste: statisch; was nicht passt, bricht in eine versteckte zweite Zeile um. */
@@ -3742,6 +3815,34 @@
   color: var(--ls-ink);
 }
 
+/* Form (Owner 2026-12-11, wie im Fußball): letzte 5 Spiele als Kästchen, ältestes links. */
+.ls-ov-form {
+  display: flex;
+  gap: 0.12em;
+  font-size: 1em;
+}
+
+.ls-ov-form.is-b {
+  justify-content: flex-end;
+}
+
+.ls-ov-form i {
+  display: grid;
+  width: 1.55em;
+  height: 1.55em;
+  place-items: center;
+  border-radius: 0.2em;
+  font-family: var(--num);
+  font-size: 1.2em;
+  font-style: normal;
+  font-weight: 900;
+  color: var(--ls-deep);
+}
+
+.ls-ov-form i.is-W { background: var(--show-up); }
+.ls-ov-form i.is-L { background: var(--show-down); }
+.ls-ov-form i.is-T { background: var(--ls-ink-3); }
+
 .ls-ov-value.is-text {
   font-size: 1.25em;
   text-transform: uppercase;
@@ -5279,4 +5380,549 @@
   white-space: nowrap;
   color: #f4f6fb;
   transform-origin: left top;
+}
+
+/* Daumen drücken (sketch-v23, letzter Spieltag): wer auf welche Seite hofft, aus den Playoff-Wegen. */
+.ls-root-line .ls-root-avatar {
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 18);
+  font-size: calc(var(--u) * 9);
+}
+
+.ls-root-line {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--u) * 12);
+  margin-left: auto;
+  padding-left: calc(var(--u) * 12);
+  font-size: calc(var(--u) * 15);
+  color: var(--show-muted);
+}
+
+.ls-root-side {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  white-space: nowrap;
+}
+
+.ls-root-heart {
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 16);
+  flex: none;
+}
+
+.ls-root-stack {
+  display: inline-flex;
+  flex: none;
+}
+
+.ls-root-avatar {
+  width: calc(var(--u) * 24);
+  height: calc(var(--u) * 24);
+  flex: none;
+  margin-left: calc(var(--u) * -8);
+  font-size: calc(var(--u) * 11);
+  box-shadow: 0 0 0 2px var(--show-surface);
+}
+
+.ls-root-avatar:first-child {
+  margin-left: 0;
+}
+
+.ls-root-spot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  min-width: 0;
+  margin: calc(var(--u) * 4) 0 0;
+  overflow: hidden;
+  font-size: calc(var(--u) * 18);
+  color: var(--show-muted);
+  white-space: nowrap;
+}
+
+.ls-root-spot b {
+  font-weight: 600;
+  color: var(--show-text);
+}
+
+.ls-root-clause {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--u) * 8);
+  min-width: 0;
+}
+
+.ls-root-sep {
+  color: var(--show-dim);
+}
+
+/* ---------- Intro: Was auf dem Spiel steht (sketch-v23, Owner 2026-12-10) ----------
+   Maße in em wie die Duelle (1em ≈ 21 px bei 1080): auf einen Blick, wenig Text. */
+.ls-st {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  font-size: clamp(12px, min(1.95cqh, 1.12cqw), 44px);
+  color: var(--ls-ink);
+  background: radial-gradient(70% 80% at 30% 40%, #121a33, var(--ls-deep) 75%);
+}
+
+.ls-st-bug {
+  position: absolute;
+  top: 1.7em;
+  left: 3.8em;
+  font-size: 0.95em;
+  font-weight: 800;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--show-kicker);
+}
+
+.ls-st-title {
+  position: absolute;
+  top: 0.75em;
+  left: 0.9em;
+  margin: 0;
+  font-family: var(--num);
+  font-size: 4.18em;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.ls-st-ladder {
+  position: absolute;
+  top: 9.3em;
+  left: 3.8em;
+  width: 56em;
+  transition: width 700ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ls-st.is-zoom .ls-st-ladder {
+  width: 26.6em;
+}
+
+.ls-st-row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.76em;
+  height: 3.05em;
+  padding: 0 0.76em;
+  border-radius: 0.66em;
+  background: var(--show-surface);
+  transition: opacity 500ms ease, background-color 500ms ease, box-shadow 500ms ease;
+}
+
+.ls-st-row.is-dim {
+  opacity: 0.28;
+}
+
+.ls-st-row.is-focus {
+  background: var(--show-surface-2);
+  box-shadow: inset 0 0 0 0.1em rgb(244 246 251 / 0.5);
+}
+
+.ls-st-seed {
+  width: 1em;
+  font-family: var(--num);
+  font-size: 1.9em;
+  font-weight: 800;
+  text-align: right;
+  color: var(--ls-ink-3);
+}
+
+.ls-st-avatar {
+  width: 2.47em;
+  height: 2.47em;
+  flex: none;
+}
+
+.ls-st-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 1.42em;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ls-st.is-zoom .ls-st-name {
+  font-size: 1.23em;
+}
+
+.ls-st-rec {
+  font-family: var(--num);
+  font-size: 1.52em;
+  font-weight: 700;
+  color: var(--ls-ink-2);
+}
+
+.ls-st-badge {
+  width: 9.7em;
+  flex: none;
+  overflow: hidden;
+  font-family: var(--num);
+  font-size: 1.61em;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1), opacity 400ms ease;
+}
+
+.ls-st.is-zoom .ls-st-badge {
+  width: 0;
+  opacity: 0 !important;
+}
+
+.ls-st-badge.is-safe { color: var(--show-up); }
+.ls-st-badge.is-win { color: var(--ls-ink); }
+.ls-st-badge.is-help { color: var(--show-help); }
+.ls-st-badge.is-out { color: var(--show-dim); }
+
+.ls-st-cut {
+  position: absolute;
+  right: -0.57em;
+  left: -0.57em;
+  height: 0.19em;
+  border-radius: 0.1em;
+  background: var(--ls-ink);
+  transform-origin: left;
+}
+
+.ls-st-cut.is-bye {
+  background: var(--show-kicker);
+}
+
+.ls-st-cut span {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  padding: 0 0.45em;
+  font-family: var(--num);
+  font-size: 1.04em;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--ls-ink);
+  background: var(--ls-deep);
+  transform: translateY(-50%);
+}
+
+.ls-st-cut.is-bye span {
+  color: var(--show-kicker);
+}
+
+.ls-st-decider {
+  position: absolute;
+  top: 19.9em;
+  left: 61.7em;
+  width: 24.7em;
+  padding: 0.95em 1.14em;
+  border-radius: 0.85em;
+  color: var(--ls-deep);
+  background: var(--ls-ink);
+}
+
+.ls-st-decider small {
+  display: block;
+  font-size: 0.85em;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.ls-st-decider strong {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  margin-top: 0.2em;
+  font-family: var(--num);
+  font-size: 1.9em;
+  font-weight: 900;
+  line-height: 1.05;
+  text-transform: uppercase;
+}
+
+.ls-st-decider-avatar {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.ls-st-decider > span {
+  display: block;
+  margin-top: 0.47em;
+  font-size: 1.23em;
+  font-weight: 700;
+}
+
+.ls-st-cards {
+  position: absolute;
+  top: 9.3em;
+  right: 3.8em;
+  bottom: 5.2em;
+  left: 33.2em;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.95em;
+}
+
+.ls-st-card {
+  padding: 0.95em 1.14em;
+  border-radius: 0.85em;
+  background: var(--show-surface);
+}
+
+.ls-st-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.66em;
+}
+
+.ls-st-card-avatar {
+  width: 2.66em;
+  height: 2.66em;
+  flex: none;
+}
+
+.ls-st-card-name {
+  font-family: var(--num);
+  font-size: 2.09em;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.ls-st-card-goal {
+  margin-left: auto;
+  font-family: var(--num);
+  font-size: 1.23em;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--ls-ink-3);
+}
+
+.ls-st-paths {
+  display: grid;
+  gap: 0.47em;
+  margin-top: 0.76em;
+}
+
+.ls-st-path-row {
+  display: grid;
+  gap: 0.47em;
+}
+
+.ls-st-path,
+.ls-st-part {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.47em;
+}
+
+.ls-st-or {
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ls-ink-3);
+}
+
+.ls-st-plus {
+  font-family: var(--num);
+  font-size: 1.61em;
+  font-weight: 800;
+  color: var(--ls-ink-3);
+}
+
+.ls-st-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38em;
+  height: 2.08em;
+  padding: 0 0.69em;
+  border-radius: 0.46em;
+  font-size: 1.23em;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--show-surface-2);
+}
+
+.ls-st-chip.is-own {
+  height: 1.59em;
+  padding: 0 0.53em;
+  font-family: var(--num);
+  font-size: 1.61em;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--ls-deep);
+  background: var(--ls-ink);
+}
+
+.ls-st-chip.is-own em {
+  margin-left: 0.15em;
+  font-style: normal;
+  font-weight: 700;
+  opacity: 0.75;
+}
+
+.ls-st-chip.is-loss {
+  color: var(--ls-ink-2);
+}
+
+.ls-st-chip.is-loss b {
+  color: var(--ls-ink);
+}
+
+.ls-st-chip.is-points {
+  background: transparent;
+  box-shadow: inset 0 0 0 0.08em rgb(244 246 251 / 0.3);
+}
+
+.ls-st-chip-label {
+  font-size: 0.77em;
+  font-weight: 600;
+  color: var(--ls-ink-3);
+}
+
+.ls-st-chip-num {
+  font-family: var(--num);
+  font-size: 1.23em;
+  font-weight: 800;
+}
+
+.ls-st-chip-avatar {
+  width: 1.38em;
+  height: 1.38em;
+  flex: none;
+  margin-left: -0.23em;
+}
+
+.ls-st-more {
+  font-size: 0.95em;
+  color: var(--ls-ink-3);
+}
+
+/* „Was jetzt noch passieren muss“ (sketch-v23 P6): gleiche Bausteine wie das Intro, plus Live-Zustand. */
+.ls-needs {
+  z-index: 85;
+  cursor: pointer;
+}
+
+.ls-needs-rows {
+  position: absolute;
+  top: 9.3em;
+  right: 5.3em;
+  bottom: 7.6em;
+  left: 5.3em;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.76em;
+}
+
+.ls-needs-row {
+  display: grid;
+  grid-template-columns: 3.05em 15em minmax(0, 1fr);
+  align-items: center;
+  gap: 1.14em;
+  padding: 0.76em 1.14em;
+  border-radius: 0.85em;
+  background: var(--show-surface);
+}
+
+.ls-needs-avatar {
+  width: 3.05em;
+  height: 3.05em;
+}
+
+.ls-needs-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--num);
+  font-size: 2.09em;
+  font-weight: 900;
+  line-height: 1;
+  text-transform: uppercase;
+  text-overflow: ellipsis;
+}
+
+.ls-needs-name small {
+  display: block;
+  margin-top: 0.2em;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 0.41em;
+  font-weight: 600;
+  text-transform: none;
+  color: var(--ls-ink-3);
+}
+
+.ls-needs-row .ls-st-paths {
+  margin-top: 0;
+}
+
+.ls-needs-empty {
+  font-size: 1.9em;
+  font-weight: 700;
+}
+
+.ls-needs-rest {
+  position: absolute;
+  right: 5.3em;
+  bottom: 4.6em;
+  left: 5.3em;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.9em;
+  margin: 0;
+  font-size: 1.04em;
+  color: var(--ls-ink-3);
+}
+
+.ls-needs-rest b {
+  font-weight: 600;
+  color: var(--ls-ink);
+}
+
+.ls-st-state {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+.ls-st-state.is-onCourse { color: var(--ls-ink); }
+.ls-st-state.is-shaky { color: var(--show-help); }
+.ls-st-state.is-met { color: var(--show-up); }
+.ls-st-state.is-failed { color: var(--show-dim); }
+.ls-st-chip.is-own .ls-st-state.is-onCourse { color: var(--ls-deep); }
+.ls-st-chip.is-own .ls-st-state.is-shaky { color: #b45309; }
+
+.ls-st-chip.is-own small {
+  margin-left: 0.4em;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 0.52em;
+  font-weight: 700;
+  text-transform: none;
+  color: #475569;
+}
+
+.ls-st-chip.is-shaky:not(.is-own) {
+  box-shadow: inset 0 0 0 0.08em rgb(251 191 36 / 0.55);
 }

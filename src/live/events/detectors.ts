@@ -1,3 +1,4 @@
+import { computeFinalWeekStakes, pairingsOf } from '../playoffs/playoffStakes';
 import type { BigPlay } from '../../lib/bigPlays';
 import type { FeatureId } from '../settings/registry';
 import { computeLiveStandings } from './standings';
@@ -375,11 +376,13 @@ function detectRecords(prevSide: SnapshotSide | undefined, side: SnapshotSide, m
   return events;
 }
 
-function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: EngineState): LiveEvent[] {
+function detectPlayoffRace(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: DetectorContext, state: EngineState): LiveEvent[] {
   if (ctx.baseStandings.length === 0) return [];
   const standings = computeLiveStandings(ctx.baseStandings, next);
   const table = detectTableReorder(standings, next.at, ctx, state);
-  const dayFinished = next.matchups.every((m) => m.sides.every((s) => !s || s.finished));
+  // Locks zuerst: ein Team, dessen Playoff-Frage fest steht, bekommt kein zusätzliches rein/raus mehr.
+  const locks = ctx.isFinalRegularWeek ? detectFinalWeekLocks(prev, next, ctx, state, standings) : [];
+  const locked = (rosterId: number) => state.fired.has(`lock:${rosterId}:playoffs`) || state.fired.has(`lock:${rosterId}:out`);
   const entering: LiveEvent[] = [];
   const leaving: LiveEvent[] = [];
 
@@ -392,19 +395,11 @@ function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: Engi
       rosterIds: [row.rosterId],
       seed: row.seed,
     };
-    if (dayFinished && ctx.isFinalRegularWeek && inNow && once(state, `clinched:${row.rosterId}`)) {
-      entering.push({
-        ...base,
-        id: `clinched:${row.rosterId}`,
-        type: 'playoffRace',
-        style: 'takeover',
-        change: 'clinched',
-        headline: 'PLAYOFFS!',
-        detail: `${ctx.teamName(row.rosterId)} ist als Nummer ${row.seed} in den Playoffs`,
-      });
+
+    if (locked(row.rosterId)) {
+      delete state.racePending[row.rosterId];
       continue;
     }
-
     const announced = state.raceStatus[row.rosterId];
     if (announced === undefined) {
       state.raceStatus[row.rosterId] = inNow;
@@ -436,7 +431,61 @@ function detectPlayoffRace(next: LiveSnapshot, ctx: DetectorContext, state: Engi
     };
     (inNow ? entering : leaving).push(event);
   }
-  return [...entering, ...leaving, ...table];
+  return [...locks, ...entering, ...leaving, ...table];
+}
+
+const finishedSides = (snapshot: LiveSnapshot | null) =>
+  new Map(
+    (snapshot?.matchups ?? [])
+      .filter((matchup) => matchup.sides[1] && matchup.sides.every((side) => side?.finished))
+      .flatMap((matchup) => matchup.sides.map((side) => [side!.rosterId, side!.points] as const)),
+  );
+
+/** Wer im Ausgang neu beendeter Matchups verloren hat: „Greifer verlieren“ als Grund für einen Clinch. */
+function finishedReason(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: DetectorContext, rosterId: number): string | undefined {
+  const before = finishedSides(prev);
+  const parts = next.matchups
+    .filter((matchup) => matchup.sides[1] && matchup.sides.every((side) => side?.finished) && !before.has(matchup.sides[0].rosterId))
+    .map((matchup) => {
+      const [first, second] = matchup.sides as [SnapshotMatchup['sides'][0], NonNullable<SnapshotMatchup['sides'][1]>];
+      const [winner, loser] = first.points > second.points ? [first, second] : [second, first];
+      if (winner.rosterId === rosterId) return `Sieg gegen ${ctx.teamName(loser.rosterId)}`;
+      if (loser.rosterId === rosterId) return `Niederlage gegen ${ctx.teamName(winner.rosterId)}`;
+      return `${ctx.teamName(loser.rosterId)} verliert`;
+    });
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+}
+
+/**
+ * Letzter Hauptrunden-Spieltag: Playoffs/Freilos sicher oder raus, sobald es mathematisch fest steht (beendete
+ * Matchups fix, Rest durchgespielt). Nur Wechsel gegenüber der Lage vor dem Spieltag, je Team und Ziel einmal.
+ */
+function detectFinalWeekLocks(prev: LiveSnapshot | null, next: LiveSnapshot, ctx: DetectorContext, state: EngineState, standings: Array<{ rosterId: number; seed: number }>): LiveEvent[] {
+  const pairings = pairingsOf(next.matchups);
+  const finals = finishedSides(next);
+  if (finals.size === 0) return [];
+  const before = computeFinalWeekStakes(ctx.baseStandings, pairings, ctx.playoffTeams);
+  const now = computeFinalWeekStakes(ctx.baseStandings, pairings, ctx.playoffTeams, finals);
+  const events: LiveEvent[] = [];
+  // Erster Snapshot (Reload, zweites Gerät, Show-Start am Montag): Bekanntes still übernehmen wie beim Rennen.
+  const silent = prev === null;
+  for (const [rosterId, stakes] of now) {
+    const seed = standings.find((row) => row.rosterId === rosterId)?.seed ?? null;
+    const base = { type: 'playoffRace' as const, style: 'takeover' as const, priority: PRIORITY.playoffRace, occurredAt: next.at, matchupId: ctx.matchupOfRoster(rosterId), rosterIds: [rosterId], seed };
+    const reason = () => finishedReason(prev, next, ctx, rosterId);
+    const name = ctx.teamName(rosterId);
+    const previous = before.get(rosterId);
+    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'clinched' && once(state, `lock:${rosterId}:playoffs`) && !silent) {
+      events.push({ ...base, id: `lock:${rosterId}:playoffs`, change: 'clinched', goal: 'playoffs', reason: reason(), headline: 'PLAYOFFS!', detail: `${name} ist sicher in den Playoffs` });
+    }
+    if (stakes.playoffs !== previous?.playoffs && stakes.playoffs === 'eliminated' && once(state, `lock:${rosterId}:out`) && !silent) {
+      events.push({ ...base, id: `lock:${rosterId}:out`, change: 'eliminated', reason: reason(), headline: 'RAUS', detail: `${name} kann die Playoffs nicht mehr erreichen` });
+    }
+    if (stakes.bye !== previous?.bye && stakes.bye === 'clinched' && once(state, `lock:${rosterId}:bye`) && !silent) {
+      events.push({ ...base, id: `lock:${rosterId}:bye`, change: 'clinched', goal: 'bye', reason: reason(), headline: 'FREILOS!', detail: `${name} hat das Freilos sicher` });
+    }
+  }
+  return events;
 }
 
 /**
@@ -494,7 +543,7 @@ export function detectSnapshotEvents(prev: LiveSnapshot | null, next: LiveSnapsh
     });
   }
 
-  if (enabled('playoffRace')) events.push(...detectPlayoffRace(next, ctx, state));
+  if (enabled('playoffRace')) events.push(...detectPlayoffRace(prev, next, ctx, state));
   return events;
 }
 
