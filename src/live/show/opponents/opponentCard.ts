@@ -1,6 +1,6 @@
 import { computeFunFacts } from '../../../lib/funFacts';
 import { benchWasteTotals } from '../../../lib/seasonAwards';
-import { computeStreaks, type TeamStreak } from '../../../lib/streaks';
+import { computeStreaks, FORM_GAMES, type GameResult, type TeamStreak } from '../../../lib/streaks';
 import { formatPercent, formatProjection } from '../format';
 import type { ShowMatchup, ShowModel, ShowSide } from '../model';
 import { duelsBetween, type DuelGame, type LeagueHistory } from './leagueHistory';
@@ -41,6 +41,8 @@ export interface TapeRow {
   lead: 0 | 1 | null;
   /** Werte sind Wörter (Playoff-Lage) statt Zahlen: kleiner gesetzt. */
   text?: boolean;
+  /** Form-Zeile: letzte Ergebnisse je Seite (ältestes zuerst), als farbige Kästchen gezeigt. */
+  form?: [GameResult[], GameResult[]];
 }
 
 export interface OpponentFact {
@@ -93,7 +95,8 @@ const AVERAGE_MIN_DUELS = 3;
 /** Mehr Zeilen passen im Direktvergleich nicht über die Bauchbinden (Layout-Guide). */
 const MAX_TAPE_ROWS = 7;
 /** Was bei Platzmangel zuerst wegfällt (am wenigsten Aussage neben den anderen Zeilen). */
-const DROP_ORDER = ['Serie', 'Ø Punkte im Duell', 'Ø pro Woche'];
+// Form bleibt am längsten (Owner 2026-12-11 wollte sie ausdrücklich).
+const DROP_ORDER = ['Ø Punkte im Duell', 'Ø pro Woche', 'Form'];
 /** Revanche nur nach knapper Niederlage im letzten Duell; deutlicher = Rückspiel. */
 const REVENGE_MAX_MARGIN = 20;
 
@@ -281,9 +284,16 @@ function tapeRows(
   const streakA = streaks.get(first.rosterId);
   const streakB = streaks.get(second.rosterId);
   if (streakA && streakB) {
-    const label = (streak: TeamStreak) => `${{ W: 'S', L: 'N', T: 'U' }[streak.result]}${streak.length}`;
-    const score = (streak: TeamStreak) => (streak.result === 'W' ? streak.length : streak.result === 'L' ? -streak.length : 0);
-    rows.push({ label: 'Serie', sub: null, values: [label(streakA), label(streakB)], lead: lead(score(streakA), score(streakB)) });
+    // Form wie im Fußball (Owner 2026-12-11): letzte fünf Spiele statt Serie; Vorteil = Siege minus Niederlagen.
+    const letters = (streak: TeamStreak) => streak.recent.map((result) => ({ W: 'S', L: 'N', T: 'U' })[result]).join('-');
+    const score = (streak: TeamStreak) => streak.recent.reduce((sum, result) => sum + (result === 'W' ? 1 : result === 'L' ? -1 : 0), 0);
+    rows.push({
+      label: 'Form',
+      sub: `letzte ${FORM_GAMES}`,
+      values: [letters(streakA), letters(streakB)],
+      lead: lead(score(streakA), score(streakB)),
+      form: [streakA.recent, streakB.recent],
+    });
   }
   if (matchup.finished) {
     rows.push({ label: 'Ergebnis', sub: null, values: [formatProjection(first.points), formatProjection(second.points)], lead: lead(first.points, second.points) });

@@ -3815,6 +3815,34 @@
   color: var(--ls-ink);
 }
 
+/* Form (Owner 2026-12-11, wie im Fußball): letzte 5 Spiele als Kästchen, ältestes links. */
+.ls-ov-form {
+  display: flex;
+  gap: 0.12em;
+  font-size: 1em;
+}
+
+.ls-ov-form.is-b {
+  justify-content: flex-end;
+}
+
+.ls-ov-form i {
+  display: grid;
+  width: 1.55em;
+  height: 1.55em;
+  place-items: center;
+  border-radius: 0.2em;
+  font-family: var(--num);
+  font-size: 1.2em;
+  font-style: normal;
+  font-weight: 900;
+  color: var(--ls-deep);
+}
+
+.ls-ov-form i.is-W { background: var(--show-up); }
+.ls-ov-form i.is-L { background: var(--show-down); }
+.ls-ov-form i.is-T { background: var(--ls-ink-3); }
+
 .ls-ov-value.is-text {
   font-size: 1.25em;
   text-transform: uppercase;

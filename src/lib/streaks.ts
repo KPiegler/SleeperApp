@@ -1,9 +1,16 @@
 import type { SleeperMatchup } from '../api/types';
 
+export type GameResult = 'W' | 'L' | 'T';
+
+/** Wie im Fußball: Form = die letzten fünf Spiele. */
+export const FORM_GAMES = 5;
+
 export interface TeamStreak {
   rosterId: number;
-  result: 'W' | 'L' | 'T';
+  result: GameResult;
   length: number;
+  /** Letzte Ergebnisse (höchstens FORM_GAMES), ältestes zuerst. */
+  recent: GameResult[];
 }
 
 /** Aktuelle Sieges-/Niederlagenserie je Team, basierend auf den gespielten Wochen. */
@@ -39,7 +46,7 @@ export function computeStreaks(weeks: number[], matchupsByWeek: Map<number, Slee
     const last = results[results.length - 1];
     let length = 0;
     for (let i = results.length - 1; i >= 0 && results[i] === last; i--) length++;
-    streaks.push({ rosterId, result: last, length });
+    streaks.push({ rosterId, result: last, length, recent: results.slice(-FORM_GAMES) });
   }
 
   return streaks.sort((a, b) => {
