@@ -38,12 +38,8 @@ function playWeight(play: RecordedPlay, passer: boolean): number {
   return Math.max(MIN_PLAY_WEIGHT, weight);
 }
 
-/** Namenszusatz und Punkte weg: ESPN "KC Concepcion" = Sleeper "KC Concepcion Jr.", "Joe Milton III" = "Joe Milton". */
-const normalizeName = (name: string) =>
-  name.toLowerCase().replace(/[.']/g, '').split(/\s+/).filter((word) => word && !/^(jr|sr|ii|iii|iv)$/.test(word)).join(' ');
-
 /** ESPN-Scoring-Text: "X 8 Yd pass from Y (Kick)", "X 1 Yd Rush (Kick)", "X 73 Yd Interception Return (Kick)". */
-export function touchdownsOf(playerId: string, fullName: string | null, game: RecordedGame): PlayerTimeline['touchdowns'] {
+function touchdownsOf(playerId: string, fullName: string | null, game: RecordedGame): PlayerTimeline['touchdowns'] {
   const touchdowns: PlayerTimeline['touchdowns'] = [];
   let homeScore = 0;
   for (const play of game.plays) {
@@ -51,8 +47,8 @@ export function touchdownsOf(playerId: string, fullName: string | null, game: Re
     homeScore = play.homeScore;
     const [scorer, passer] = (play.scoringText ?? '').split(' (')[0].split(' pass from ');
     const credit = (...stats: TouchdownStat[]) => touchdowns.push(...stats.map((stat) => ({ t: play.wallclock, stat })));
-    // Wortanfang: hinter dem Namen folgt "8 Yd ...".
-    const names = (text: string) => fullName !== null && `${normalizeName(text)} `.startsWith(`${normalizeName(fullName)} `);
+    // Wortanfang statt Gleichheit: ESPN hängt manchmal einen Namenszusatz an ("Joe Milton III", Sleeper "Joe Milton").
+    const names = (text: string) => fullName !== null && `${text} `.startsWith(`${fullName} `);
     const scored = names(scorer);
     if (passer !== undefined) {
       if (scored) credit('rec_td');
@@ -80,11 +76,14 @@ export function buildPlayerTimeline({
   finalPoints,
   game,
   candidates,
+  espnName,
 }: {
   playerId: string;
   finalPoints: number;
   game: RecordedGame | null;
   candidates: Array<{ id: string; firstName: string; lastName: string }>;
+  /** ESPNs Schreibweise aus dem Box-Score, wie sie im Scoring-Text steht (Sleeper weicht ab: "KC Concepcion Jr."). */
+  espnName?: string | null;
 }): PlayerTimeline {
   if (!game) {
     return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }], touchdowns: [] };
@@ -116,10 +115,7 @@ export function buildPlayerTimeline({
     }
   }
 
-  const fullName = (c: { firstName: string; lastName: string }) => normalizeName(`${c.firstName} ${c.lastName}`);
-  // Nur eindeutige Namen im Spiel: zwei gleichnamige Spieler bekämen sonst beide den TD.
-  const unique = self && candidates.filter((c) => fullName(c) === fullName(self)).length === 1;
-  const touchdowns = touchdownsOf(playerId, unique ? `${self.firstName} ${self.lastName}` : null, game);
+  const touchdowns = touchdownsOf(playerId, espnName !== undefined ? espnName : self ? `${self.firstName} ${self.lastName}` : null, game);
   return { playerId, eventId: game.eventId, finalPoints, steps, touchdowns };
 }
 

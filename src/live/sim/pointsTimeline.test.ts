@@ -140,15 +140,13 @@ describe('buildPlayerTimeline: touchdowns at their real plays', () => {
     expect(timeline.touchdowns).toEqual([{ t: 2_000, stat: 'pass_td' }]);
   });
 
-  it('also when only Sleeper adds the suffix ("KC Concepcion", Sleeper: "KC Concepcion Jr.")', () => {
+  it('matches the ESPN spelling when Sleeper differs ("KC Concepcion", Sleeper: "KC Concepcion Jr.")', () => {
     const concepcionGame = { ...tdGame, plays: [play({ sequence: 1, wallclock: 2_000, text: 'x', scoringPlay: true, homeScore: 7, scoringText: 'KC Concepcion 66 Yd pass from Shedeur Sanders (Andre Szmyt Kick)' })] };
-    const timeline = buildPlayerTimeline({ playerId: 'kc', finalPoints: 10, game: concepcionGame, candidates: [{ id: 'kc', firstName: 'KC', lastName: 'Concepcion Jr.' }] });
-    expect(timeline.touchdowns).toEqual([{ t: 2_000, stat: 'rec_td' }]);
-  });
-
-  it('credits nobody when two players in the game share the name', () => {
-    const twins = [...people, { id: 'kelce2', firstName: 'Travis', lastName: 'Kelce Jr.' }];
-    expect(buildPlayerTimeline({ playerId: 'kelce', finalPoints: 10, game: tdGame, candidates: twins }).touchdowns).toEqual([]);
+    const candidates = [{ id: 'kc', firstName: 'KC', lastName: 'Concepcion Jr.' }];
+    const timeline = (espnName?: string | null) => buildPlayerTimeline({ playerId: 'kc', finalPoints: 10, game: concepcionGame, candidates, espnName }).touchdowns;
+    expect(timeline()).toEqual([]);
+    expect(timeline('KC Concepcion')).toEqual([{ t: 2_000, stat: 'rec_td' }]);
+    expect(timeline(null)).toEqual([]);
   });
 
   it('credits returns to the defense of the team that scored', () => {

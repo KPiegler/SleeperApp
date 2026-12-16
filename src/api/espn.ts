@@ -75,6 +75,9 @@ export interface EspnScoringPlay extends EspnPlay {
 
 export interface EspnSummary {
   scoringPlays?: EspnScoringPlay[];
+  boxscore?: {
+    players?: Array<{ statistics?: Array<{ athletes?: Array<{ athlete?: { id: string; displayName: string } }> }> }>;
+  };
   drives?: {
     previous?: Array<{ team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] }>;
     current?: { team?: { id?: string; abbreviation?: string }; plays: EspnPlay[] };
