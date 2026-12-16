@@ -106,4 +106,15 @@ describe('extractBigPlays: play details for the touchdown story (sketch-v18)', (
     };
     expect(extractBigPlays('g1', summary).map((p) => p.category)).toEqual(['TD', 'TD']);
   });
+
+  it('an interception without a score stays an interception (ESPN: "Pass Interception Return"), charged to the passer', () => {
+    const text = '(No Huddle, Shotgun) D.Prescott pass short right intended for C.Lamb INTERCEPTED by U.Nwosu [J.Love] at SEA 32.';
+    const [interception] = extractBigPlays('g1', { drives: { previous: [{ plays: [play('10', 1000, 'Pass Interception Return', text)] }] } });
+    expect(interception.category).toBe('INT');
+    const candidates = [
+      { id: 'prescott', firstName: 'Dak', lastName: 'Prescott' },
+      { id: 'lamb', firstName: 'CeeDee', lastName: 'Lamb' },
+    ];
+    expect(estimatePlayPoints(interception, candidates, { pass_int: -2 })).toEqual({ prescott: -2 });
+  });
 });

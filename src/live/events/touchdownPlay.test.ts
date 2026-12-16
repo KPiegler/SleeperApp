@@ -17,7 +17,8 @@ describe('touchdownKind (ESPN play type text)', () => {
     expect(touchdownKind('Blocked Punt Touchdown', true)).toBe('blockedKick');
   });
 
-  it('is not a touchdown: field goal, safety, a fumble recovery that did not score', () => {
+  it('is not a touchdown: field goal, safety, a return or fumble recovery that did not score', () => {
+    expect(touchdownKind('Pass Interception Return', false)).toBeNull();
     expect(touchdownKind('Field Goal Good', true)).toBeNull();
     expect(touchdownKind('Safety', true)).toBeNull();
     expect(touchdownKind('Sack Opp Fumble Recovery', false)).toBeNull();

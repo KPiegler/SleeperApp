@@ -33,15 +33,17 @@ export interface BigPlay {
 
 /** ESPN `type.text` → Art des TDs; null = kein TD (Field Goal, Safety, Fumble ohne Punkte). */
 export function touchdownKind(rawType: string, scoringPlay: boolean): EspnTouchdownKind | null {
+  // Eine normale Interception heißt bei ESPN "Pass Interception Return", auch ohne Punkte.
+  if (!scoringPlay && !rawType.includes('Touchdown')) return null;
   if (rawType === 'Passing Touchdown') return 'pass';
   if (rawType === 'Rushing Touchdown') return 'rush';
   if (rawType.includes('Interception Return')) return 'interceptionReturn';
   if (rawType.includes('Kickoff Return')) return 'kickReturn';
   if (rawType.includes('Punt Return')) return 'puntReturn';
-  if (rawType.includes('Blocked') && (rawType.includes('Touchdown') || scoringPlay)) return 'blockedKick';
+  if (rawType.includes('Blocked')) return 'blockedKick';
   if (rawType.includes('Fumble Return')) return 'fumbleReturn';
   // Fumble-Return-TDs nach Sack kommen als "Sack Opp Fumble Recovery" mit scoringPlay.
-  if (rawType.includes('Fumble Recovery') && scoringPlay) return 'fumbleReturn';
+  if (rawType.includes('Fumble Recovery')) return 'fumbleReturn';
   return null;
 }
 
