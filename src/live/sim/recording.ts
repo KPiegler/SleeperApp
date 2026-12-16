@@ -2,7 +2,7 @@ import type { EspnPlay, EspnScoreboard, EspnSummary } from '../../api/espn';
 import type { PlayerLite, SleeperMatchup, SleeperProjection, WeekStats } from '../../api/types';
 import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { computeFantasyPoints } from '../../lib/scoring';
-import { buildPlayerTimeline } from './pointsTimeline';
+import { buildPlayerTimeline, comparableName } from './pointsTimeline';
 import type { PlayerTimeline } from './pointsTimeline';
 
 export interface RecordedTeam {
@@ -150,9 +150,6 @@ function toRecordedGame(event: EspnScoreboard['events'][number], summary: EspnSu
   };
 }
 
-/** Vergleichbar ohne Namenszusatz und Punkte: "KC Concepcion Jr." ~ "KC Concepcion". */
-const comparableName = (name: string) => name.toLowerCase().replace(/[.']/g, '').replace(/\s+(jr|sr|ii|iii|iv|v)$/, '').trim();
-
 /**
  * ESPN-Schreibweise eines Spielers aus dem Box-Score seines Spiels - so steht er im Scoring-Text.
  * Per ESPN-ID; fehlt die in Sleeper (z.B. KC Concepcion Jr.), per Name ohne Zusatz im Kader dieses Spiels.
@@ -195,6 +192,16 @@ export async function buildRecording(options: BuildRecordingOptions): Promise<Ga
     ]),
   );
 
+  // Nur eindeutige Namen dürfen das heutige Team überstimmen. Mehrere Stat-Kategorien
+  // desselben Athleten sind in athletesByEvent bereits per ESPN-ID zusammengefasst.
+  const gameByName = new Map<string, RecordedGame | null>();
+  for (const game of games) {
+    for (const name of athletesByEvent.get(game.eventId)?.values() ?? []) {
+      const key = comparableName(name);
+      gameByName.set(key, gameByName.has(key) ? null : game);
+    }
+  }
+
   const matchups = displayMatchups ?? sourceMatchups;
   const sourcePointsByPlayer = new Map<string, number>();
   for (const m of sourceMatchups) {
@@ -211,7 +218,10 @@ export async function buildRecording(options: BuildRecordingOptions): Promise<Ga
     // Spiel über die ESPN-ID im Box-Score statt über das heutige Sleeper-Team (vereinslos, getradet).
     const espnId = player?.espn_id ? String(player.espn_id) : null;
     const espnGame = espnId ? games.find((g) => athletesByEvent.get(g.eventId)?.has(espnId)) : undefined;
-    const game = espnGame ?? (player?.team ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team) : undefined);
+    const namedGame = player && !espnId ? gameByName.get(comparableName(`${player.first_name} ${player.last_name}`)) : undefined;
+    const game = espnGame ?? namedGame ?? (player?.team
+      ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team)
+      : undefined);
     const teammates = game
       ? Object.entries(players)
           .filter(([pid, p]) => pid === id || p.team === game.home.abbreviation || p.team === game.away.abbreviation)

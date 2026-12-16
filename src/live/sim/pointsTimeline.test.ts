@@ -154,3 +154,33 @@ describe('buildPlayerTimeline: touchdowns at their real plays', () => {
     expect(touchdowns('KC')).toEqual([{ t: 6_000, stat: 'def_st_td' }, { t: 6_000, stat: 'st_td' }]);
   });
 });
+
+describe('ESPN touchdowns with full play descriptions', () => {
+  const candidates = [
+    { id: 'gibbs', firstName: 'Jahmyr', lastName: 'Gibbs' },
+    { id: 'purdy', firstName: 'Brock', lastName: 'Purdy' },
+    { id: 'evans', firstName: 'Mike', lastName: 'Evans' },
+    { id: 'samuel', firstName: 'Deebo', lastName: 'Samuel Sr.' },
+  ];
+  const rush = '(No Huddle) J.Gibbs up the middle for 1 yard, TOUCHDOWN. J.Bates extra point is GOOD.';
+  const lateral = 'Brock Purdy complete pass to Mike Evans for 2 yards, lateral to Deebo Samuel for 80 yards (Eddy Pineiro Kick)';
+  const plays = [
+    play({ sequence: 1, wallclock: 2_000, text: rush, scoringText: rush, scoringPlay: true, typeText: 'Rushing Touchdown' }),
+    play({ sequence: 2, wallclock: 3_000, text: 'B.Purdy pass to M.Evans. Lateral to D.Samuel, TOUCHDOWN.',
+      scoringText: lateral, scoringPlay: true, typeText: 'Passing Touchdown' }),
+    play({ sequence: 3, wallclock: 4_000, text: rush, scoringText: rush, scoringPlay: false, typeText: 'No Play' }),
+  ];
+  const touchdowns = (playerId: string, roster = candidates) =>
+    buildPlayerTimeline({ playerId, finalPoints: 10, game: { ...game, plays }, candidates: roster }).touchdowns;
+
+  it('only credits a unique abbreviated rusher on a rushing TD', () => {
+    expect(touchdowns('gibbs')).toEqual([{ t: 2_000, stat: 'rush_td' }]);
+    expect(touchdowns('gibbs', [...candidates, { id: 'other', firstName: 'Joe', lastName: 'Gibbs' }])).toEqual([]);
+  });
+
+  it('credits the passer and final lateral recipient, leaving the initial receiver out', () => {
+    expect(touchdowns('purdy')).toEqual([{ t: 3_000, stat: 'pass_td' }]);
+    expect(touchdowns('samuel')).toEqual([{ t: 3_000, stat: 'rec_td' }]);
+    expect(touchdowns('evans')).toEqual([]);
+  });
+});
