@@ -2,7 +2,7 @@ import type { EspnPlay, EspnScoreboard, EspnSummary } from '../../api/espn';
 import type { PlayerLite, SleeperMatchup, SleeperProjection, WeekStats } from '../../api/types';
 import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { computeFantasyPoints } from '../../lib/scoring';
-import { buildPlayerTimeline } from './pointsTimeline';
+import { buildPlayerTimeline, touchdownsOf } from './pointsTimeline';
 import type { PlayerTimeline } from './pointsTimeline';
 
 export interface RecordedTeam {
@@ -181,10 +181,14 @@ export async function buildRecording(options: BuildRecordingOptions): Promise<Ga
   for (const id of playerIds) {
     const player = players[id];
     const finalPoints = sourcePointsByPlayer.get(id) ?? computeFantasyPoints(finalStats[id], scoring);
-    const game = player?.team ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team) : undefined;
+    // Ohne aktuelles Team (z.B. vereinslos): das eine Spiel, in dessen Scoring-Plays er namentlich vorkommt.
+    const scoredIn = player && !player.team ? games.filter((g) => touchdownsOf(id, `${player.first_name} ${player.last_name}`, g).length > 0) : [];
+    const game = player?.team
+      ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team)
+      : scoredIn.length === 1 ? scoredIn[0] : undefined;
     const teammates = game
       ? Object.entries(players)
-          .filter(([, p]) => p.team === game.home.abbreviation || p.team === game.away.abbreviation)
+          .filter(([pid, p]) => pid === id || p.team === game.home.abbreviation || p.team === game.away.abbreviation)
           .map(([pid, p]) => ({ id: pid, firstName: p.first_name, lastName: p.last_name }))
       : [];
     timelines[id] = buildPlayerTimeline({ playerId: id, finalPoints, game: game ?? null, candidates: teammates });
