@@ -1,4 +1,5 @@
 import { escapeRegExp, playersNamedInPlay } from '../../lib/bigPlays';
+import type { TouchdownStat } from '../events/types';
 import type { RecordedGame, RecordedPlay } from './recording';
 
 export interface TimelineStep {
@@ -12,6 +13,8 @@ export interface PlayerTimeline {
   eventId: string | null;
   finalPoints: number;
   steps: TimelineStep[];
+  /** Echte TD-Zeitpunkte je Sleeper-Zähler: die Show liest jedes +1 als Touchdown (detectStatTouchdowns). */
+  touchdowns: Array<{ t: number; stat: TouchdownStat }>;
 }
 
 const LINEAR_STEPS = 24;
@@ -35,6 +38,32 @@ function playWeight(play: RecordedPlay, passer: boolean): number {
   return Math.max(MIN_PLAY_WEIGHT, weight);
 }
 
+/** ESPN-Scoring-Text: "X 8 Yd pass from Y (Kick)", "X 1 Yd Rush (Kick)", "X 73 Yd Interception Return (Kick)". */
+function touchdownsOf(playerId: string, fullName: string | null, game: RecordedGame): PlayerTimeline['touchdowns'] {
+  const touchdowns: PlayerTimeline['touchdowns'] = [];
+  let homeScore = 0;
+  for (const play of game.plays) {
+    const scoringTeam = (play.homeScore > homeScore ? game.home : game.away).abbreviation;
+    homeScore = play.homeScore;
+    const [scorer, passer] = (play.scoringText ?? '').split(' (')[0].split(' pass from ');
+    const credit = (...stats: TouchdownStat[]) => touchdowns.push(...stats.map((stat) => ({ t: play.wallclock, stat })));
+    // Wortanfang statt Gleichheit: ESPN hängt manchmal einen Namenszusatz an ("Joe Milton III", Sleeper "Joe Milton").
+    const names = (text: string) => fullName !== null && `${text} `.startsWith(`${fullName} `);
+    const scored = names(scorer);
+    if (passer !== undefined) {
+      if (scored) credit('rec_td');
+      if (names(passer)) credit('pass_td');
+    } else if (/ Yd (Run|Rush)\b/i.test(scorer)) {
+      if (scored) credit('rush_td');
+    } else if (/ (Return|Recovery)\b/i.test(scorer) && (scored || playerId === scoringTeam)) {
+      // Welcher Zähler bei Kick-/Punt-Returns zählt, entscheidet die echte Endstatistik (siehe simFeed).
+      if (/Interception|Fumble/i.test(scorer)) credit('def_td');
+      else credit('def_st_td', 'st_td');
+    }
+  }
+  return touchdowns;
+}
+
 /**
  * Verteilt die echten Endpunkte eines Spielers auf seine Plays im Spielverlauf: Plays, in denen
  * er per Namens-Abgleich vorkommt, bekommen ein Gewicht (Yards, TD, Catch), die Summe wird auf die
@@ -54,7 +83,7 @@ export function buildPlayerTimeline({
   candidates: Array<{ id: string; firstName: string; lastName: string }>;
 }): PlayerTimeline {
   if (!game) {
-    return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }] };
+    return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }], touchdowns: [] };
   }
 
   const self = candidates.find((candidate) => candidate.id === playerId);
@@ -83,7 +112,8 @@ export function buildPlayerTimeline({
     }
   }
 
-  return { playerId, eventId: game.eventId, finalPoints, steps };
+  const touchdowns = touchdownsOf(playerId, self ? `${self.firstName} ${self.lastName}` : null, game);
+  return { playerId, eventId: game.eventId, finalPoints, steps, touchdowns };
 }
 
 /** Punkte eines Spielers zum Zeitpunkt t (Treppenfunktion über die Timeline). */

@@ -104,3 +104,44 @@ describe('buildPlayerTimeline', () => {
     expect(timeline.eventId).toBeNull();
   });
 });
+
+describe('buildPlayerTimeline: touchdowns at their real plays', () => {
+  // Echte ESPN-Formulierungen; KC spielt zu Hause.
+  const tdGame: RecordedGame = {
+    ...game,
+    plays: [
+      play({ sequence: 1, wallclock: 2_000, text: 'x', scoringPlay: true, homeScore: 7, scoringText: 'Travis Kelce 8 Yd pass from Patrick Mahomes (Harrison Butker Kick)' }),
+      play({ sequence: 2, wallclock: 3_000, text: 'x', scoringPlay: true, homeScore: 10, scoringText: 'Harrison Butker 45 Yd Field Goal' }),
+      play({ sequence: 3, wallclock: 4_000, text: 'x', scoringPlay: true, homeScore: 10, awayScore: 7, scoringText: 'James Cook III 1 Yd Rush (Tyler Bass Kick)' }),
+      play({ sequence: 4, wallclock: 5_000, text: 'x', scoringPlay: true, homeScore: 10, awayScore: 14, scoringText: 'Taron Johnson 73 Yd Interception Return (Tyler Bass Kick)' }),
+      play({ sequence: 5, wallclock: 6_000, text: 'x', scoringPlay: true, homeScore: 17, awayScore: 14, scoringText: 'Nikko Remigio 86 Yd Kickoff Return (Harrison Butker Kick)' }),
+    ],
+  };
+  const people = [
+    { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes' },
+    { id: 'kelce', firstName: 'Travis', lastName: 'Kelce' },
+    { id: 'cook', firstName: 'James', lastName: 'Cook III' },
+    { id: 'butker', firstName: 'Harrison', lastName: 'Butker' },
+    { id: 'KC', firstName: 'Kansas City', lastName: 'Chiefs' },
+    { id: 'BUF', firstName: 'Buffalo', lastName: 'Bills' },
+  ];
+  const touchdowns = (playerId: string) => buildPlayerTimeline({ playerId, finalPoints: 10, game: tdGame, candidates: people }).touchdowns;
+
+  it('credits passer, receiver and rusher, also with a name suffix; a field goal is none', () => {
+    expect(touchdowns('mahomes')).toEqual([{ t: 2_000, stat: 'pass_td' }]);
+    expect(touchdowns('kelce')).toEqual([{ t: 2_000, stat: 'rec_td' }]);
+    expect(touchdowns('cook')).toEqual([{ t: 4_000, stat: 'rush_td' }]);
+    expect(touchdowns('butker')).toEqual([]);
+  });
+
+  it('also when only ESPN adds the suffix ("Joe Milton III", Sleeper: "Joe Milton")', () => {
+    const miltonGame = { ...tdGame, plays: [play({ sequence: 1, wallclock: 2_000, text: 'x', scoringPlay: true, homeScore: 7, scoringText: 'CeeDee Lamb 8 Yd pass from Joe Milton III (Brandon Aubrey Kick)' })] };
+    const timeline = buildPlayerTimeline({ playerId: 'milton', finalPoints: 10, game: miltonGame, candidates: [{ id: 'milton', firstName: 'Joe', lastName: 'Milton' }] });
+    expect(timeline.touchdowns).toEqual([{ t: 2_000, stat: 'pass_td' }]);
+  });
+
+  it('credits returns to the defense of the team that scored', () => {
+    expect(touchdowns('BUF')).toEqual([{ t: 5_000, stat: 'def_td' }]);
+    expect(touchdowns('KC')).toEqual([{ t: 6_000, stat: 'def_st_td' }, { t: 6_000, stat: 'st_td' }]);
+  });
+});

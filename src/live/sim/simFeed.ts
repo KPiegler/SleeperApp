@@ -1,5 +1,6 @@
 import type { EspnPlay, EspnScoreboard, EspnScoringPlay, EspnSummary } from '../../api/espn';
 import type { SleeperMatchup, WeekStats } from '../../api/types';
+import { TOUCHDOWN_STATS } from '../events/statTouchdowns';
 import type { LiveFeed } from '../feed/types';
 import { pointsAt } from './pointsTimeline';
 import type { GameDayRecording, RecordedGame, RecordedPlay } from './recording';
@@ -22,6 +23,8 @@ export interface SimFeed extends LiveFeed {
 /** In der Simulation reicht ein kurzes Intervall - die Daten sind lokal, kein API-Limit. */
 const SIM_POLL_INTERVAL_MS = 2_000;
 const RED_ZONE_YARDS = 20;
+
+const isTouchdownStat = (key: string) => (TOUCHDOWN_STATS as readonly string[]).includes(key);
 
 export function createSimFeed(recording: GameDayRecording, clock: SimClock, fallback: LiveFeed): SimFeed {
   const injections: SimInjection[] = [];
@@ -154,7 +157,12 @@ export function createSimFeed(recording: GameDayRecording, clock: SimClock, fall
       if (!timeline) continue;
       const share = timeline.finalPoints !== 0 ? Math.min(1, Math.max(0, pointsAt(timeline, t) / timeline.finalPoints)) : 0;
       const line: Record<string, number> = {};
-      for (const [key, value] of Object.entries(finalLine)) line[key] = Math.round(value * share);
+      for (const [key, value] of Object.entries(finalLine)) {
+        // TD-Zähler nie anteilig: jedes +1 löst einen Touchdown-Alert aus, also erst beim echten Play.
+        line[key] = isTouchdownStat(key)
+          ? Math.min(value, timeline.touchdowns.filter((touchdown) => touchdown.stat === key && touchdown.t <= t).length)
+          : Math.round(value * share);
+      }
       stats[playerId] = line;
     }
     return stats;
