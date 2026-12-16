@@ -1,5 +1,6 @@
 import type { AlertMoment } from '../../events/moments';
 import type { LiveEvent, LiveEventOf, TouchdownPlay } from '../../events/types';
+import { withoutNameSuffix } from '../../../lib/bigPlays';
 import { espnTeamLogoUrl } from '../../../lib/espnMedia';
 import { projectorTeamColors } from '../format';
 import type { ShowModel, ShowSide } from '../model';
@@ -77,7 +78,7 @@ function interceptionTarget(playText: string, nflTeam: string | null | undefined
   if (!match || !nflTeam) return null;
   const [, initial, lastName] = match;
   const candidates = Object.entries(context.players).filter(
-    ([, player]) => player.team === nflTeam && player.last_name.toLowerCase() === lastName.toLowerCase() && player.first_name.startsWith(initial),
+    ([, player]) => player.team === nflTeam && withoutNameSuffix(player.last_name).toLowerCase() === lastName.toLowerCase() && player.first_name.startsWith(initial),
   );
   return candidates.length === 1 ? findPerson(candidates[0][0], context) : null;
 }

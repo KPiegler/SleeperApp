@@ -72,12 +72,14 @@ describe('buildPlayerTimeline', () => {
       ],
     };
     const kcCandidates = [
-      { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes' },
+      { id: 'mahomes', firstName: 'Patrick', lastName: 'Mahomes II' },
       { id: 'kelce', firstName: 'Travis', lastName: 'Kelce' },
       { id: 'butker', firstName: 'Harrison', lastName: 'Butker' },
     ];
     const mahomes = buildPlayerTimeline({ playerId: 'mahomes', finalPoints: 24.96, game: kcGame, candidates: kcCandidates });
     const beforeTd = pointsAt(mahomes, 5_999);
+    // 4 rushing yards (0.4) followed by an 8-yard passing TD (4.32).
+    expect(beforeTd).toBeCloseTo(24.96 * 0.4 / 4.72);
     expect(pointsAt(mahomes, 6_000) - beforeTd).toBeGreaterThan(beforeTd * 3);
     const kelce = buildPlayerTimeline({ playerId: 'kelce', finalPoints: 14.8, game: kcGame, candidates: kcCandidates });
     expect(pointsAt(kelce, 5_999)).toBe(0);

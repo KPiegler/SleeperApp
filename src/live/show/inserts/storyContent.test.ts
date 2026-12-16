@@ -81,6 +81,8 @@ describe('describeStory: interception, fumble, bench check', () => {
     const story = describeStory(moment(bigPlay('INT', 'P.Mahomes pass short middle intended for T.Kelce INTERCEPTED by T.Bernard')), context);
     expect(story).toMatchObject({ kind: 'interception', defense: { abbr: 'BUF' }, target: { playerId: kelce[0] } });
     expect(describeStory(moment(bigPlay('INT', 'P.Mahomes pass INTERCEPTED')), context)).toMatchObject({ target: null });
+    const withSuffix = { ...context, players: { ...context.players, [kelce[0]]: { ...kelce[1], last_name: 'Kelce Jr.' } } };
+    expect(describeStory(moment(bigPlay('INT', 'P.Mahomes pass short middle intended for T.Kelce INTERCEPTED by T.Bernard')), withSuffix)).toMatchObject({ target: { playerId: kelce[0] } });
   });
 
   it('fumble: defense only', () => {

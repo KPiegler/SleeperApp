@@ -1,4 +1,4 @@
-import { escapeRegExp, playersNamedInPlay } from '../../lib/bigPlays';
+import { escapeRegExp, playersNamedInPlay, withoutNameSuffix } from '../../lib/bigPlays';
 import type { RecordedGame, RecordedPlay } from './recording';
 
 export interface TimelineStep {
@@ -59,7 +59,7 @@ export function buildPlayerTimeline({
 
   const self = candidates.find((candidate) => candidate.id === playerId);
   const passerPattern = self?.firstName && self.lastName
-    ? new RegExp(`\\b${escapeRegExp(self.firstName[0])}\\.?\\s*${escapeRegExp(self.lastName)}\\s+pass\\b`, 'i')
+    ? new RegExp(`\\b${escapeRegExp(self.firstName[0])}\\.?\\s*${escapeRegExp(withoutNameSuffix(self.lastName))}\\s+pass\\b`, 'i')
     : null;
   const weighted: Array<{ t: number; weight: number }> = [];
   for (const play of game.plays) {

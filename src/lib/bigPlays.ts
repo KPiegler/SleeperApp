@@ -116,64 +116,60 @@ export function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Ordnet einen rohen ESPN-Play-Text Sleeper-Spielern zu. ESPN nennt Spieler nur als Kürzel
- * im Freitext (z.B. "D.Jones") – kein verlässliches Spieler-ID-Feld vorhanden. Bei mehreren
- * Treffern wird bewusst niemand zugeordnet (keine Vermutung), statt falsch zuzuordnen.
- */
-export function matchPlayersInPlay(
-  playText: string,
-  candidates: Array<{ id: string; firstName: string; lastName: string }>,
-): string[] {
-  const abbrevMatches: string[] = [];
-  const lastNameMatches: string[] = [];
+const SUFFIX = /\s+(Jr|Sr|III|II|IV|V)\b/i;
+const NAME_SUFFIX = new RegExp(`${SUFFIX.source}\\.?$`, 'i');
 
-  for (const c of candidates) {
-    if (!c.lastName) continue;
-    const lastName = escapeRegExp(c.lastName);
-    const firstInitial = c.firstName ? escapeRegExp(c.firstName[0]) : '';
+/** Sleeper führt den Zusatz im Nachnamen, ESPN kürzt z.B. "Rodriguez Jr." zu "C.Rodriguez". */
+export function withoutNameSuffix(lastName: string): string {
+  return lastName.replace(NAME_SUFFIX, '');
+}
 
-    if (firstInitial) {
-      const abbrevPattern = new RegExp(`\\b${firstInitial}\\.?\\s*${lastName}\\b`, 'i');
-      if (abbrevPattern.test(playText)) {
-        abbrevMatches.push(c.id);
-        continue;
-      }
-    }
+type PlayerCandidate = { id: string; firstName: string; lastName: string };
 
-    const lastNamePattern = new RegExp(`\\b${lastName}\\b`, 'i');
-    if (lastNamePattern.test(playText)) {
-      lastNameMatches.push(c.id);
-    }
-  }
+// ESPN nutzt volle Namen, Initialen mit wechselnder Punktsetzung und Kürzel wie "Ja.Williams".
+function firstNamePattern(firstName: string): string {
+  const letters = firstName.replace(/\./g, '');
+  const full = /^[A-Z]{2}$/.test(letters)
+    ? letters.split('').join('\\.?') + '\\.?'
+    : escapeRegExp(firstName);
+  const initial = escapeRegExp(firstName[0]);
+  const short = escapeRegExp(firstName.slice(0, 2));
+  return `(?<!\\.)\\b(?:${full}\\s+|${short}\\.\\s*|${initial}\\.?\\s*)`;
+}
 
-  if (abbrevMatches.length === 1) return abbrevMatches;
-  if (abbrevMatches.length > 1) return [];
-  if (lastNameMatches.length === 1) return lastNameMatches;
-  return [];
+/** Für eine einzelne Rolle (z.B. Werfer) muss genau ein Spieler erkennbar sein. */
+export function matchPlayersInPlay(playText: string, candidates: PlayerCandidate[]): string[] {
+  const named = playersNamedInPlay(playText, candidates);
+  return named.length === 1 ? named : [];
 }
 
 /**
- * Alle Spieler, die ein Play-Text eindeutig nennt (z.B. Werfer UND Fänger in
- * "P.Mahomes pass ... to T.Kelce ... TOUCHDOWN"). Anders als `matchPlayersInPlay`, das genau einen
- * Hauptakteur sucht: Hier zählt jeder Beteiligte. Teilen sich zwei Kandidaten dasselbe Kürzel
- * ("J.Williams"), bleibt dieses Kürzel unzugeordnet statt zu raten.
+ * Volle Namen und Kürzel pro Nennung auflösen. Bei "P.Mahomes pass to J.Williams"
+ * bleibt ein mehrdeutiges Kürzel offen, ohne den eindeutigen Werfer zu verlieren.
  */
-export function playersNamedInPlay(
-  playText: string,
-  candidates: Array<{ id: string; firstName: string; lastName: string }>,
-): string[] {
-  const byAbbreviation = new Map<string, string[]>();
-  for (const c of candidates) {
-    if (!c.lastName || !c.firstName) continue;
-    const pattern = new RegExp(`\\b${escapeRegExp(c.firstName[0])}\\.?\\s*${escapeRegExp(c.lastName)}\\b`, 'i');
-    if (!pattern.test(playText)) continue;
-    const key = `${c.firstName[0]}.${c.lastName}`.toLowerCase();
-    byAbbreviation.set(key, [...(byAbbreviation.get(key) ?? []), c.id]);
+export function playersNamedInPlay(playText: string, candidates: PlayerCandidate[]): string[] {
+  const byName = new Map<string, string | null>();
+  const text = playText.toLowerCase();
+  for (const { id, firstName, lastName } of candidates) {
+    if (!lastName) continue;
+    const surname = withoutNameSuffix(lastName);
+    if (!text.includes(surname.toLowerCase())) continue;
+
+    // Ein Nachname allein reicht nur, wenn der gesamte Ausschnitt daraus besteht.
+    // Sonst könnte "Bijan Robinson" dem einzigen Starter "Brian Robinson Jr." zugerechnet werden.
+    const bare = withoutNameSuffix(text) === surname.toLowerCase();
+    if (!bare && !firstName) continue;
+    const prefix = bare ? '^' : firstNamePattern(firstName);
+    const pattern = new RegExp(`${prefix}${escapeRegExp(surname)}\\b(?:${SUFFIX.source})?`, 'gi');
+    const suffix = lastName.match(NAME_SUFFIX)?.[1].toLowerCase();
+    for (const match of playText.matchAll(pattern)) {
+      if (match[1] && suffix && match[1].toLowerCase() !== suffix) continue;
+      const key = match[0].toLowerCase();
+      const previous = byName.get(key);
+      byName.set(key, previous === undefined || previous === id ? id : null);
+    }
   }
-  const named = [...byAbbreviation.values()].filter((ids) => ids.length === 1).map(([id]) => id);
-  // Ohne Kürzel (z.B. Scoring-Text mit vollen Namen) wie bisher: ein eindeutiger Nachname.
-  return named.length > 0 ? named : matchPlayersInPlay(playText, candidates);
+  return [...new Set(byName.values())].filter((id): id is string => id !== null);
 }
 
 const PASSING_TD_PATTERN = /^(.+?)\s\d+\s[Yy]d\spass\sfrom\s(.+?)(?:\s*\(|$)/;
