@@ -67,6 +67,8 @@ describe.skipIf(!import.meta.env.LIVE_API)('recording from real APIs', () => {
           expect(pointsAt(mahomes, at) - pointsAt(mahomes, at - 1)).toBeGreaterThan(3);
         }
       }
+      // Rodgers hat in Sleeper heute kein Team; sein 20-Yd-TD-Pass (PIT, ESPN 401873076) muss trotzdem zählen.
+      expect(recording.players['96']?.touchdowns).toContainEqual({ t: Date.parse('2026-11-22T21:00:50Z'), stat: 'pass_td' });
       for (const game of recording.games) {
         expect(game.plays.length).toBeGreaterThan(100);
         expect(game.plays.every((p) => Number.isFinite(p.wallclock))).toBe(true);

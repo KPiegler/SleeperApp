@@ -2,7 +2,7 @@ import type { EspnPlay, EspnScoreboard, EspnSummary } from '../../api/espn';
 import type { PlayerLite, SleeperMatchup, SleeperProjection, WeekStats } from '../../api/types';
 import { espnTeamToSleeperTeam } from '../../lib/nflTeamAliases';
 import { computeFantasyPoints } from '../../lib/scoring';
-import { buildPlayerTimeline } from './pointsTimeline';
+import { buildPlayerTimeline, comparableName } from './pointsTimeline';
 import type { PlayerTimeline } from './pointsTimeline';
 
 export interface RecordedTeam {
@@ -150,6 +150,20 @@ function toRecordedGame(event: EspnScoreboard['events'][number], summary: EspnSu
   };
 }
 
+/**
+ * ESPN-Schreibweise eines Spielers aus dem Box-Score seines Spiels - so steht er im Scoring-Text.
+ * Per ESPN-ID; fehlt die in Sleeper (z.B. KC Concepcion Jr.), per Name ohne Zusatz im Kader dieses Spiels.
+ * null: zwei Athleten im Spiel heißen gleich, keinem einen TD zuschreiben. undefined: nicht im Box-Score.
+ */
+export function espnNameIn(athletes: Map<string, string> | undefined, player: PlayerLite | undefined): string | null | undefined {
+  if (!athletes || !player) return undefined;
+  const wanted = comparableName(`${player.first_name} ${player.last_name}`);
+  // Sleeper liefert espn_id als Zahl, trotz String-Typ.
+  const name = (player.espn_id ? athletes.get(String(player.espn_id)) : undefined) ?? [...athletes.values()].find((n) => comparableName(n) === wanted);
+  if (name === undefined) return undefined;
+  return [...athletes.values()].filter((n) => comparableName(n) === comparableName(name)).length > 1 ? null : name;
+}
+
 /** Lädt einen abgeschlossenen Spieltag und baut daraus die abspielbare Aufzeichnung. */
 export async function buildRecording(options: BuildRecordingOptions): Promise<GameDayRecording> {
   const { sources, sourceWeek, displayWeek, players, scoring } = options;
@@ -168,6 +182,26 @@ export async function buildRecording(options: BuildRecordingOptions): Promise<Ga
     .filter((g): g is RecordedGame => g !== null)
     .sort((a, b) => a.kickoff - b.kickoff);
 
+  // Box-Score je Spiel: ESPN-Athleten-ID -> Name, so wie ESPN ihn im Scoring-Text schreibt.
+  const athletesByEvent = new Map(
+    finishedEvents.map((event, index) => [
+      event.id,
+      new Map((summaries[index].boxscore?.players ?? []).flatMap((team) =>
+        (team.statistics ?? []).flatMap((stat) => (stat.athletes ?? []).flatMap(({ athlete }) => (athlete ? [[athlete.id, athlete.displayName] as const] : [])))),
+      ),
+    ]),
+  );
+
+  // Nur eindeutige Namen dürfen das heutige Team überstimmen. Mehrere Stat-Kategorien
+  // desselben Athleten sind in athletesByEvent bereits per ESPN-ID zusammengefasst.
+  const gameByName = new Map<string, RecordedGame | null>();
+  for (const game of games) {
+    for (const name of athletesByEvent.get(game.eventId)?.values() ?? []) {
+      const key = comparableName(name);
+      gameByName.set(key, gameByName.has(key) ? null : game);
+    }
+  }
+
   const matchups = displayMatchups ?? sourceMatchups;
   const sourcePointsByPlayer = new Map<string, number>();
   for (const m of sourceMatchups) {
@@ -181,13 +215,25 @@ export async function buildRecording(options: BuildRecordingOptions): Promise<Ga
   for (const id of playerIds) {
     const player = players[id];
     const finalPoints = sourcePointsByPlayer.get(id) ?? computeFantasyPoints(finalStats[id], scoring);
-    const game = player?.team ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team) : undefined;
+    // Spiel über die ESPN-ID im Box-Score statt über das heutige Sleeper-Team (vereinslos, getradet).
+    const espnId = player?.espn_id ? String(player.espn_id) : null;
+    const espnGame = espnId ? games.find((g) => athletesByEvent.get(g.eventId)?.has(espnId)) : undefined;
+    const namedGame = player && !espnId ? gameByName.get(comparableName(`${player.first_name} ${player.last_name}`)) : undefined;
+    const game = espnGame ?? namedGame ?? (player?.team
+      ? games.find((g) => g.home.abbreviation === player.team || g.away.abbreviation === player.team)
+      : undefined);
     const teammates = game
       ? Object.entries(players)
-          .filter(([, p]) => p.team === game.home.abbreviation || p.team === game.away.abbreviation)
+          .filter(([pid, p]) => pid === id || p.team === game.home.abbreviation || p.team === game.away.abbreviation)
           .map(([pid, p]) => ({ id: pid, firstName: p.first_name, lastName: p.last_name }))
       : [];
-    timelines[id] = buildPlayerTimeline({ playerId: id, finalPoints, game: game ?? null, candidates: teammates });
+    timelines[id] = buildPlayerTimeline({
+      playerId: id,
+      finalPoints,
+      game: game ?? null,
+      candidates: teammates,
+      espnName: game ? espnNameIn(athletesByEvent.get(game.eventId), player) : undefined,
+    });
   }
 
   const start = Math.min(...games.map((g) => g.kickoff)) - PREGAME_LEAD_MS;

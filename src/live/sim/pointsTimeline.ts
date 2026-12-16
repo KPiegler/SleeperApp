@@ -1,4 +1,5 @@
 import { escapeRegExp, playersNamedInPlay } from '../../lib/bigPlays';
+import type { TouchdownStat } from '../events/types';
 import type { RecordedGame, RecordedPlay } from './recording';
 
 export interface TimelineStep {
@@ -12,7 +13,14 @@ export interface PlayerTimeline {
   eventId: string | null;
   finalPoints: number;
   steps: TimelineStep[];
+  /** Echte TD-Zeitpunkte je Sleeper-Zähler: die Show liest jedes +1 als Touchdown (detectStatTouchdowns). */
+  touchdowns: Array<{ t: number; stat: TouchdownStat }>;
 }
+
+/** Vergleichbar ohne Namenszusatz und Punkte: "KC Concepcion Jr." ~ "KC Concepcion". */
+export const comparableName = (name: string) => name.toLowerCase().replace(/[.']/g, '').replace(/\s+(jr|sr|ii|iii|iv|v)$/, '').trim();
+
+type Candidate = { id: string; firstName: string; lastName: string };
 
 const LINEAR_STEPS = 24;
 const TD_WEIGHT = 6;
@@ -35,6 +43,47 @@ function playWeight(play: RecordedPlay, passer: boolean): number {
   return Math.max(MIN_PLAY_WEIGHT, weight);
 }
 
+/** ESPN-Scoring-Text: "X 8 Yd pass from Y (Kick)", "X 1 Yd Rush (Kick)", "X 73 Yd Interception Return (Kick)". */
+function touchdownsOf(playerId: string, fullName: string | null, game: RecordedGame, candidates: Candidate[]): PlayerTimeline['touchdowns'] {
+  const touchdowns: PlayerTimeline['touchdowns'] = [];
+  let homeScore = 0;
+  for (const play of game.plays) {
+    const scoringTeam = (play.homeScore > homeScore ? game.home : game.away).abbreviation;
+    homeScore = play.homeScore;
+    if (!play.scoringPlay && !play.scoringText) continue;
+    const description = (play.scoringText ?? play.text).split(' (')[0];
+    const [scorer, passer] = description.split(' pass from ');
+    const credit = (...stats: TouchdownStat[]) => touchdowns.push(...stats.map((stat) => ({ t: play.wallclock, stat })));
+    // Wortanfang statt Gleichheit: ESPN hängt manchmal einen Namenszusatz an ("Joe Milton III", Sleeper "Joe Milton").
+    const names = (text: string) => fullName !== null && `${text} `.startsWith(`${fullName} `);
+    const scored = names(scorer);
+    if (passer !== undefined) {
+      if (scored) credit('rec_td');
+      if (names(passer)) credit('pass_td');
+    } else if (/ Yd (Run|Rush)\b/i.test(scorer)) {
+      if (scored) credit('rush_td');
+    } else if (play.typeText === 'Rushing Touchdown' && fullName) {
+      // Bei ausführlichen Plays steht der Läufer nach optionalen Angaben wie "(No Huddle)".
+      const runner = description.match(/^(?:\([^)]+\)\s*)*([A-Z]\.[\w'-]+)\s/)?.[1];
+      if (!runner) continue;
+      const matches = candidates.filter((c) => `${c.firstName[0]}.${c.lastName}` === runner);
+      if (matches.length === 1 && matches[0].id === playerId) credit('rush_td');
+    } else if (play.typeText === 'Passing Touchdown' && fullName && description.includes(' complete pass to ')) {
+      // Bei einem Lateral erhält der letzte Ballträger den TD, nicht der erste Empfänger.
+      const [thrower, receivers] = description.split(' complete pass to ');
+      const recipient = receivers.split(', lateral to ').pop()?.split(' for ')[0];
+      const name = comparableName(fullName);
+      if (comparableName(thrower) === name) credit('pass_td');
+      if (recipient && comparableName(recipient) === name) credit('rec_td');
+    } else if (/ (Return|Recovery)\b/i.test(scorer) && (scored || playerId === scoringTeam)) {
+      // Welcher Zähler bei Kick-/Punt-Returns zählt, entscheidet die echte Endstatistik (siehe simFeed).
+      if (/Interception|Fumble/i.test(scorer)) credit('def_td');
+      else credit('def_st_td', 'st_td');
+    }
+  }
+  return touchdowns;
+}
+
 /**
  * Verteilt die echten Endpunkte eines Spielers auf seine Plays im Spielverlauf: Plays, in denen
  * er per Namens-Abgleich vorkommt, bekommen ein Gewicht (Yards, TD, Catch), die Summe wird auf die
@@ -47,14 +96,17 @@ export function buildPlayerTimeline({
   finalPoints,
   game,
   candidates,
+  espnName,
 }: {
   playerId: string;
   finalPoints: number;
   game: RecordedGame | null;
-  candidates: Array<{ id: string; firstName: string; lastName: string }>;
+  candidates: Candidate[];
+  /** ESPNs Schreibweise aus dem Box-Score, wie sie im Scoring-Text steht (Sleeper weicht ab: "KC Concepcion Jr."). */
+  espnName?: string | null;
 }): PlayerTimeline {
   if (!game) {
-    return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }] };
+    return { playerId, eventId: null, finalPoints, steps: [{ t: 0, points: finalPoints }], touchdowns: [] };
   }
 
   const self = candidates.find((candidate) => candidate.id === playerId);
@@ -83,7 +135,8 @@ export function buildPlayerTimeline({
     }
   }
 
-  return { playerId, eventId: game.eventId, finalPoints, steps };
+  const touchdowns = touchdownsOf(playerId, espnName !== undefined ? espnName : self ? `${self.firstName} ${self.lastName}` : null, game, candidates);
+  return { playerId, eventId: game.eventId, finalPoints, steps, touchdowns };
 }
 
 /** Punkte eines Spielers zum Zeitpunkt t (Treppenfunktion über die Timeline). */

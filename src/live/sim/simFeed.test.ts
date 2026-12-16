@@ -63,18 +63,18 @@ const recording: GameDayRecording = {
     { roster_id: 2, matchup_id: 1, points: 88, players: ['other'], starters: ['other'], players_points: {} },
   ],
   players: {
-    kelce: { playerId: 'kelce', eventId: 'g1', finalPoints: 15, steps: [{ t: 0, points: 0 }, { t: 3_000, points: 15 }] },
-    bench: { playerId: 'bench', eventId: 'g1', finalPoints: 4, steps: [{ t: 0, points: 0 }, { t: 2_000, points: 4 }] },
-    other: { playerId: 'other', eventId: null, finalPoints: 0, steps: [{ t: 0, points: 0 }] },
+    kelce: { playerId: 'kelce', eventId: 'g1', finalPoints: 15, steps: [{ t: 0, points: 0 }, { t: 3_000, points: 15 }], touchdowns: [{ t: 3_000, stat: 'rec_td' }] },
+    bench: { playerId: 'bench', eventId: 'g1', finalPoints: 4, steps: [{ t: 0, points: 0 }, { t: 2_000, points: 4 }], touchdowns: [] },
+    other: { playerId: 'other', eventId: null, finalPoints: 0, steps: [{ t: 0, points: 0 }], touchdowns: [] },
   },
   finalStats: { kelce: { rec: 6, rec_yd: 60, rec_td: 1 } },
   projections: [{ player_id: 'kelce', stats: { rec: 5 } }],
 };
 
-function feedAt(time: number, fallback?: Partial<LiveFeed>) {
+function feedAt(time: number, fallback?: Partial<LiveFeed>, source = recording) {
   let now = 0;
-  const clock = new SimClock(time, { start: recording.start, end: recording.end }, { paused: true }, () => now++);
-  return createSimFeed(recording, clock, fallback as LiveFeed);
+  const clock = new SimClock(time, { start: source.start, end: source.end }, { paused: true }, () => now++);
+  return createSimFeed(source, clock, fallback as LiveFeed);
 }
 
 const params = { week: 11, year: '2026', seasontype: 2 as const };
@@ -129,5 +129,13 @@ describe('sim feed week stats', () => {
   it('scales the final stat line by the share of points already scored', async () => {
     expect((await feedAt(2_500).getWeekStats('2026', 11)).kelce?.rec_yd ?? 0).toBe(0);
     expect((await feedAt(3_500).getWeekStats('2026', 11)).kelce?.rec_yd).toBe(60);
+  });
+
+  it('raises a touchdown counter at the touchdown play, not once most points are in (false TD alerts)', async () => {
+    // 12 von 15 Punkten vor dem TD: anteilig gerundet stünde dort schon 1 TD.
+    const steps = [{ t: 0, points: 0 }, { t: 2_000, points: 12 }, { t: 3_000, points: 15 }];
+    const source = { ...recording, players: { ...recording.players, kelce: { ...recording.players.kelce, steps } } };
+    expect((await feedAt(2_500, undefined, source).getWeekStats('2026', 11)).kelce).toMatchObject({ rec_yd: 48, rec_td: 0 });
+    expect((await feedAt(3_000, undefined, source).getWeekStats('2026', 11)).kelce?.rec_td).toBe(1);
   });
 });
